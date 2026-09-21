@@ -1,0 +1,63 @@
+{
+ "model": {
+  "d": 96,
+  "layers": 3,
+  "heads": 4,
+  "vocab": 88,
+  "ctx": 128
+ },
+ "params": {
+  "total": 364984,
+  "embeddings": 20736,
+  "unembedding": 8536,
+  "blocks": 335712,
+  "12Ld2": 331776
+ },
+ "forward": [
+  {
+   "n": 16,
+   "forward_per_token": 698880.0,
+   "linear_per_token": 680448.0,
+   "attention_per_token": 18432.0,
+   "ops": {
+    "aten.addmm": 10887168,
+    "aten.bmm": 294912
+   }
+  },
+  {
+   "n": 32,
+   "forward_per_token": 717312.0,
+   "linear_per_token": 680448.0,
+   "attention_per_token": 36864.0,
+   "ops": {
+    "aten.addmm": 21774336,
+    "aten.bmm": 1179648
+   }
+  },
+  {
+   "n": 64,
+   "forward_per_token": 754176.0,
+   "linear_per_token": 680448.0,
+   "attention_per_token": 73728.0,
+   "ops": {
+    "aten.addmm": 43548672,
+    "aten.bmm": 4718592
+   }
+  },
+  {
+   "n": 128,
+   "forward_per_token": 827904.0,
+   "linear_per_token": 680448.0,
+   "attention_per_token": 147456.0,
+   "ops": {
+    "aten.addmm": 87097344,
+    "aten.bmm": 18874368
+   }
+  }
+ ],
+ "train_over_forward": 3.0,
+ "laptop_gflops": 272.26529756539776,
+ "threads": 4,
+ "gpt3_flops": 3.15e+23,
+ "gpt3_on_laptop_years": 36661.843248758196
+}

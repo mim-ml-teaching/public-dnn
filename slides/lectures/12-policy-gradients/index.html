@@ -1,0 +1,1014 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecture 12: Policy gradient methods</title>
+  <link rel="stylesheet" href="../../vendor/reveal/reset.css">
+  <link rel="stylesheet" href="../../vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="../../vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="../../shared/deck.css">
+  <script src="../../vendor/katex/katex.min.js"></script>
+  <script src="../../vendor/katex/contrib/auto-render.min.js"></script>
+  <style>
+    .body { height: 565px; display: flex; flex-direction: column; justify-content: center; gap: 30px; }
+    .body > p, .body > .takeaway, .body > .question { margin: 0; }
+    .body > .cols, .cols.middle { align-items: center; gap: 60px; }
+    .body > .cols.top { align-items: start; }
+    .reveal .lead { font-size: 1.15em; }
+    .reveal .wide { font-size: 1.22em; text-align: center; }
+    .reveal .body .katex-display { margin: 0.3em 0; }
+    .reveal .body .box.key { padding: .5em 1em; }
+    .reveal .spaced > li { margin: .85em 0; }
+    .reveal .credit { right: 100px; bottom: 10px; font-size: .5em; }
+    .reveal .controls { color: var(--fg-dim); }
+    .reveal .takeaway, .reveal .question { line-height: 1.32; }
+    .reveal .question::before { content: none; }
+    .reveal .credit a { color: inherit; border-color: currentColor; }
+    .reveal figure img, .reveal figure iframe { display: block; border-radius: 8px; max-width: 100%; margin: 0 auto; }
+    html.light .reveal .cartpole-curves .dark-plot,
+    html:not(.light) .reveal .cartpole-curves .light-plot { display: none; }
+    .reveal figcaption { margin-top: .55em; font-size: .75em; line-height: 1.35; color: var(--fg-dim); text-align: center; }
+    .reveal .flow { display: flex; justify-content: space-evenly; gap: 20px; align-items: center; text-align: center; }
+    .flow .arrow { color: var(--fg-dim); font-size: 1.7em; }
+    .flow .net { padding: 1.05em 1.3em; font-size: .95em; color: var(--accent); }
+    .reveal .numtable { width: 100%; font-size: .9em; font-variant-numeric: tabular-nums; }
+    .numtable td, .numtable th { padding: .6em .5em; }
+    .numtable :is(td, th):not(:first-child) { text-align: right; }
+    .reveal .code { font: 24px/1.5 var(--mono); white-space: pre; padding: 24px 36px; }
+    .reveal .widget { font-size: .8em; }
+    @media (prefers-reduced-motion: no-preference) {
+      [data-widget="rewardtogo"] .reward { transition: color .25s, background-color .25s; }
+    }
+    /* Leave room for the bottom credits inside Reveal's extra PDF margin. */
+    html.reveal-print .reveal .slides section { height: 720px; }
+    html.reveal-print .reveal .slides section:is(.title-slide, .section-slide) { display: flex !important; }
+    .reveal-print .reveal .credit { right: 30px; }
+    .still { display: none; }
+    .reveal-print .still { display: block; }
+    .policy-output {
+      display: grid; grid-template-columns: auto 310px auto;
+      align-items: center; gap: 22px 18px; font-variant-numeric: tabular-nums;
+    }
+    .policy-output .bar { background: var(--bg-3); }
+    .policy-output .bar::before { content: ''; display: block; width: var(--p); height: 24px; background: var(--blue); }
+    /* Every action connects the two observed states. Reveal all four scores together. */
+    .rallies { display: grid; gap: 34px; }
+    .rally { display: grid; grid-template-columns: 58px 1fr 132px; align-items: center; gap: 18px; }
+    .rally .actions { display: flex; align-items: center; color: var(--accent); transition: color .45s; }
+    .rally .state { width: 44px; text-align: center; color: var(--blue); }
+    .rally .move { width: 72px; font-size: 21px; text-align: center; position: relative; top: -9px; }
+    .rally .move::before { content: ''; position: absolute; top: 31px; left: 3px; right: 3px; border-top: 2px solid; }
+    .rally .move::after {
+      content: ''; position: absolute; top: 27px; right: 3px; width: 8px; height: 8px;
+      border-top: 2px solid; border-right: 2px solid; transform: rotate(45deg);
+    }
+    .rally .outcome { font-weight: 600; }
+    .win { --result: var(--green); }
+    .loss { --result: var(--red); }
+    .rally:has(.visible) .actions, .reveal-print .rally .actions, .outcome { color: var(--result); }
+    .reveal .derivation { gap: 16px; }
+    .gradient-steps { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 42px; }
+    .gradient-steps > .fragment:not(.box) .katex-display > .katex { text-align: left; }
+    .gradient-steps .log-trick {
+      grid-column: 2; grid-row: 1 / 3; border-color: var(--blue); font-size: .82em;
+    }
+    .reveal .log-trick h3 { margin-bottom: .35em; }
+    .reveal .body.trajectory-score { gap: 9px; }
+    .reveal .trajectory-score p { margin: 0; }
+    .reveal .trajectory-score .katex-display { margin: .15em 0; }
+    .prob { height: 38px; position: relative; margin: 36px 0 25px; background: var(--bg-3); }
+    .prob::before { content: ''; display: block; width: 50%; height: 100%; background: var(--blue); transition: width .6s, background-color .6s; }
+    .prob::after { content: ''; position: absolute; left: 50%; top: -8px; height: 54px; border-left: 2px dashed var(--fg); }
+    .change:has(.visible) .prob::before, .reveal-print .prob::before { width: var(--after); background: var(--result); }
+    @media (prefers-reduced-motion: reduce) {
+      .reveal .slides .fragment, .reveal .slides .actions, .reveal .slides .prob::before { transition: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<section class="title-slide">
+  <h1>Lecture 12<br>Policy gradient methods</h1>
+  <p class="subtitle">How can a policy learn from the outcome of a whole episode?</p>
+  <p class="subtitle">Deep Neural Networks · University of Warsaw · 2026/27</p>
+  <p class="small interactive-only" style="margin-top:1.5em"><a href="../../pdf/12-policy-gradients.pdf">PDF version</a> (light, for printing)</p>
+</section>
+
+<section>
+  <h2>Lecture credits</h2>
+  <div class="body">
+    <p class="lead">This lecture builds on slides by <b>Prof. Marek Cygan</b>.</p>
+    <p>Additional examples and derivations come from
+      <a href="https://cs182sp21.github.io/">Berkeley’s Deep Learning course</a><br>
+      and the <a href="https://sites.google.com/view/deep-rl-bootcamp/lectures">Deep RL Bootcamp</a>.</p>
+  </div>
+</section>
+
+<!-- Part 1. Keep the notation and agent loop from lecture 11. -->
+<section class="section-slide">
+  <div class="num">Part 1</div>
+  <h1>From Q-values to policies</h1>
+</section>
+<section>
+  <h2>The agent and the environment</h2>
+  <svg role="img" aria-label="The policy chooses an action. The environment returns a reward and the next observation." viewBox="0 0 1100 520" style="width:100%; max-height:500px; font-family:Inter, Arial, sans-serif">
+    <defs><marker id="ae-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa1ae"/></marker></defs>
+    <!-- the loop -->
+    <path d="M640,95 C800,110 850,200 830,300" fill="none" stroke="#9aa1ae" stroke-width="10" stroke-linecap="round" opacity="0.55" marker-end="url(#ae-a)"/>
+    <path d="M760,410 C720,450 650,460 600,455" fill="none" stroke="#9aa1ae" stroke-width="10" stroke-linecap="round" opacity="0.55" marker-end="url(#ae-a)"/>
+    <path d="M440,440 C330,400 290,250 380,140" fill="none" stroke="#9aa1ae" stroke-width="10" stroke-linecap="round" opacity="0.55" marker-end="url(#ae-a)"/>
+    <!-- agent -->
+    <image href="../../assets/lecture11/img/icon-agent.png" x="450" y="10" width="150" height="150"/>
+    <text x="620" y="40" fill="#f2b134" font-size="24">agent</text>
+    <text x="620" y="66" fill="#9aa1ae" font-size="17">policy π(a | s)</text>
+    <!-- action -->
+    <image href="../../assets/lecture11/img/icon-action.png" x="850" y="230" width="120" height="120"/>
+    <text x="990" y="285" fill="#e7e9ee" font-size="22">action</text>
+    <text x="990" y="310" fill="#9aa1ae" font-size="17">aₜ</text>
+    <!-- environment -->
+    <image href="../../assets/lecture11/img/icon-environment.png" x="470" y="330" width="130" height="130"/>
+    <text x="535" y="490" fill="#5ab0ff" font-size="22" text-anchor="middle">environment</text>
+    <text x="535" y="514" fill="#9aa1ae" font-size="16" text-anchor="middle">P(s′ | s, a)</text>
+    <!-- observation and reward -->
+    <image href="../../assets/lecture11/img/icon-observation.png" x="150" y="170" width="140" height="140"/>
+    <text x="220" y="158" fill="#e7e9ee" font-size="22" text-anchor="middle">observation</text>
+    <text x="220" y="335" fill="#9aa1ae" font-size="17" text-anchor="middle">sₜ₊₁</text>
+    <rect x="20" y="215" width="100" height="48" rx="8" fill="#5ab0ff"/>
+    <text x="70" y="247" fill="#15171c" font-size="22" text-anchor="middle" font-weight="700">+100</text>
+    <text x="70" y="200" fill="#e7e9ee" font-size="22" text-anchor="middle">reward</text>
+    <text x="70" y="290" fill="#9aa1ae" font-size="17" text-anchor="middle">rₜ₊₁</text>
+  </svg>
+  <p class="center">The agent chooses $a_t$. The environment returns $r_{t+1}$ and $s_{t+1}$.</p>
+  <div class="credit">Icons by <a href="https://www.flaticon.com/authors/smashicons">Smashicons on Flaticon</a>.</div>
+</section>
+
+<section>
+  <h2>Which move won the game?</h2>
+  <div class="body">
+    <p class="lead">Suppose the agent makes 100 moves and gets one reward at the end.</p>
+    <div class="cols top">
+      <div>
+        <h3>Dependent observations</h3>
+        <p>Each move changes what the agent sees next. Even the same move can lead to different states.</p>
+      </div>
+      <div>
+        <h3>Delayed feedback</h3>
+        <p>The reward tells us how the game ended. Deciding which actions deserve credit is the <b>credit assignment</b> problem.</p>
+      </div>
+    </div>
+    <div class="question">How can we compute a gradient when the environment gives us only rewards?</div>
+  </div>
+</section>
+
+<section>
+  <h2>How much can we still score?</h2>
+  <div class="body">
+    <p>The <b>optimal value</b> $V^*(s)$ is the highest expected return from state $s$.</p>
+    <div>
+      <p>For just the next $k$ moves, with no discount,</p>
+      <div class="wide">$$V_k^*(s) = \max_\pi \mathbb{E}_{\pi}\!\left[\,\sum_{t=0}^{k-1} \htmlClass{green}{r_{t+1}} \,\middle|\, \cb{s_0=s}\right].$$</div>
+    </div>
+    <div class="takeaway fragment">$V_k^*(s)$ counts points we can still earn. It excludes the points already on the scoreboard.</div>
+  </div>
+</section>
+
+<section>
+  <h2>What if we fix the first action?</h2>
+  <div class="body">
+    <p>$Q^*(s,a)$ is the expected discounted return from taking <b>action $a$</b> in $s$ and then playing optimally.</p>
+    <div class="wide">$$V^*(s)=\max_a Q^*(s,a)$$</div>
+    <div class="fragment">
+      <p>The action that achieves this maximum gives us a policy.</p>
+      <div class="box key">$$\pi^*(s) \in \arg\max_a Q^*(s,a)$$</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Two ways to predict Q-values</h2>
+  <div class="body">
+    <div>
+      <h3>One state and one action</h3>
+      <div class="flow">
+        <img src="../../assets/lecture11/img/icon-observation.png" width="100" alt="Board state">
+        <span>$s,\ a$</span><span class="arrow">→</span>
+        <span class="box net">Network</span><span class="arrow">→</span>
+        <span style="width:360px">$Q_\theta(s,a)$</span>
+      </div>
+    </div>
+    <div>
+      <h3>One state, all actions</h3>
+      <div class="flow">
+        <img src="../../assets/lecture11/img/icon-observation.png" width="100" alt="The same board state">
+        <span style="width:52px">$s$</span><span class="arrow">→</span>
+        <span class="box net">Network</span><span class="arrow">→</span>
+        <span style="width:360px">$\begin{bmatrix} Q_\theta(s,a_1) \\ Q_\theta(s,a_2) \\ Q_\theta(s,a_3) \end{bmatrix}$</span>
+      </div>
+      <p class="center">DQN can compare all the actions in one forward pass.</p>
+    </div>
+  </div>
+  <div class="credit">Icon by <a href="https://www.flaticon.com/authors/smashicons">Smashicons on Flaticon</a>.</div>
+</section>
+
+<section>
+  <h2>The Q-learning update</h2>
+  <div class="body">
+    <p>Take action $a$ in $s$. Observe reward $r$ and the next state $s'$.</p>
+    <div>
+      $$\cb{y} = \begin{cases}
+          r & \text{if }s'\text{ is terminal},\\[4pt]
+          r+\gamma\max_{a'}Q(s',a') & \text{otherwise}.
+        \end{cases}$$
+    </div>
+    <div class="fragment">
+      <p>Move the table entry towards this <span class="blue">target</span>.</p>
+      <div class="box key">$$Q(s,a)\gets Q(s,a)+\alpha\big(\cb{y}-Q(s,a)\big)$$</div>
+    </div>
+  </div>
+  <aside class="notes">Continue from the next state, or reset the environment after a terminal transition. Which part of the target would become expensive with infinitely many actions?</aside>
+</section>
+
+<section>
+  <h2>Which question is easier in Pong?</h2>
+  <div class="body">
+    <div class="cols" style="grid-template-columns: 460px 1fr">
+      <figure><img src="../../assets/lecture12/pong.png" width="430" alt="The ball is rising towards the green paddle on the right."></figure>
+      <div>
+        <h3>Value</h3>
+        <p>How many points can the green player expect to score from here?</p>
+        <div style="margin-top:1.6em">
+          <h3>Policy</h3>
+          <p>Should the paddle move up or down?</p>
+        </div>
+        <div class="takeaway fragment">The policy can be simpler than the value function.</div>
+      </div>
+    </div>
+  </div>
+  <div class="credit"><a href="https://drive.google.com/file/d/0BxXI_RttTZAhVUhpbDhiSUFFNjg/view">DeepMind, Action Values on Pong</a>.</div>
+</section>
+
+<section>
+  <h2>What if the action is a steering angle?</h2>
+  <div class="body">
+    <div class="cols">
+      <figure><img src="../../assets/lecture11/img/road.jpg" alt="A road curves to the right in the mountains."></figure>
+      <div>
+        $$\pi(s) \in \arg\max_a Q_\theta(s,a)$$
+        <p>A steering angle can take any value in a range. Finding the best angle means solving an optimisation problem at every step.</p>
+        <div class="question">Could the network output a policy directly?</div>
+      </div>
+    </div>
+  </div>
+  <div class="credit">Photo by S. Hermann &amp; F. Richter, Pixabay.</div>
+</section>
+
+<section>
+  <h2>A policy network</h2>
+  <div class="body">
+    <p>A network with parameters $\theta$ maps each state to a <b>distribution over actions</b>.</p>
+    <div class="flow">
+      <figure><img src="../../assets/lecture11/img/icon-observation.png" width="145" alt="Board state"><figcaption>State $s$</figcaption></figure>
+      <span class="arrow">→</span>
+      <div class="box net">Policy $\pi_\theta$</div>
+      <span class="arrow">→</span>
+      <div class="policy-output">
+        <span>$a_1$</span><div class="bar" style="--p:15%"></div><span>0.15</span>
+        <span>$a_2$</span><div class="bar" style="--p:75%"></div><span>0.75</span>
+        <span>$a_3$</span><div class="bar" style="--p:10%"></div><span>0.10</span>
+      </div>
+    </div>
+    <div class="center">$a \sim \pi_\theta(\cdot\mid s)$</div>
+  </div>
+  <div class="credit">Icon by <a href="https://www.flaticon.com/authors/smashicons">Smashicons on Flaticon</a>.</div>
+</section>
+
+<section>
+  <h2>Why use a randomised policy?</h2>
+  <div class="body">
+    <div>
+      <p>Every finite discounted MDP has an optimal deterministic policy.</p>
+      $$\pi^*(s)\in\arg\max_a Q^*(s,a)$$
+    </div>
+    <p>For a fixed Pong frame, the network’s probability of moving up rises from <b>49%</b> to <b>51%</b>.</p>
+    <table class="numtable">
+      <thead><tr><th>How we choose a move</th><th>Before the update</th><th>After the update</th></tr></thead>
+      <tbody>
+        <tr><td>Pick the more likely move</td><td>Always down</td><td>Always up</td></tr>
+        <tr class="fragment" data-fragment-index="0"><td>Sample from the policy</td><td>49% up, 51% down</td><td>51% up, 49% down</td></tr>
+      </tbody>
+    </table>
+    <p class="fragment" data-fragment-index="0">The greedy choice flips. With softmax, the <b>probabilities</b> change smoothly, so we can differentiate them with respect to $\theta$.</p>
+  </div>
+  <aside class="notes">Keep the state fixed and consider just two moves, up and down. The probability of moving up under the greedy rule jumps from zero to one. With sampling it rises by two percentage points. For training we differentiate the log probability of the sampled move.</aside>
+</section>
+
+<!-- Part 2. Imitation learning -->
+<section class="section-slide">
+  <div class="num">Part 2</div>
+  <h1>Imitation learning</h1>
+</section>
+
+<section>
+  <h2>Behavioural cloning</h2>
+  <div class="body">
+    <p>Record the camera view and the human driver’s steering angle at each step.</p>
+    <div class="flow">
+      <figure><img src="../../assets/lecture11/img/road.jpg" width="370" alt="The driver's view approaching a right turn."><figcaption>Camera view $o_t$</figcaption></figure>
+      <span class="arrow">→</span>
+      <div class="box net">Convnet</div>
+      <span class="arrow">→</span>
+      <div class="center">
+        <div class="blue" style="font-size:3.3em; line-height:1.2">↱</div>
+        <p>Steering angle $a_t$</p>
+      </div>
+    </div>
+    <p>Train the policy by <b>supervised learning</b>. The driver supplies the labels.</p>
+  </div>
+  <div class="credit">Photo by S. Hermann &amp; F. Richter, Pixabay.</div>
+</section>
+
+<section>
+  <h2>How errors compound</h2>
+  <div class="body">
+    <p>Each mistake changes the next state. In an unfamiliar state, another mistake is more likely.</p>
+    <svg viewBox="0 0 1160 350" width="1160" style="margin:0 auto" role="img" aria-label="The learned policy initially follows the expert, then diverges as small errors accumulate over time.">
+      <g fill="none" stroke="var(--fg-dim)" stroke-width="2.5">
+        <path d="M75 26V294H1115 M65 38L75 24L85 38 M1102 284L1117 294L1102 304"/>
+      </g>
+      <g font-size="24" fill="var(--fg-dim)">
+        <text transform="translate(46 178) rotate(-90)" text-anchor="middle">State</text>
+        <text x="1115" y="332" text-anchor="end">Time</text>
+      </g>
+      <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M78 233 C172 252 239 231 277 198 S363 151 460 192 S595 233 656 211 S762 164 870 195 M850 178L870 195L844 202" stroke="var(--blue)"/>
+        <path d="M78 233 C172 252 239 228 277 193 S363 132 460 160 S586 182 637 105 S745 30 870 51 M850 35L870 51L845 60" stroke="var(--red)"/>
+      </g>
+      <g font-size="26" font-weight="600">
+        <text x="900" y="60" fill="var(--red)">Learned policy</text>
+        <text x="900" y="204" fill="var(--blue)">Expert</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <h2>A small steering error</h2>
+  <div class="body">
+    <p>As the car drifts off course, the policy sees a view it never saw in training.</p>
+    <div class="cols c-3" style="gap:18px">
+      <figure><img src="../../assets/lecture12/road-1.jpg" alt="The car is in its lane on a left bend."><figcaption>In the lane</figcaption></figure>
+      <figure class="fragment" data-fragment-index="0"><img src="../../assets/lecture12/road-2.jpg" alt="The car drifts towards the shoulder."><figcaption>Drifting to the right</figcaption></figure>
+      <figure class="fragment" data-fragment-index="1"><img src="../../assets/lecture12/road-3.jpg" alt="The car has left the road."><figcaption>Off the road</figcaption></figure>
+    </div>
+  </div>
+  <div class="credit"><a href="https://www.youtube.com/watch?v=5qyxvdksDKQ">Driving footage</a> and <a href="https://cs182sp21.github.io/static/slides/lec-14.pdf">Berkeley CS 182, lecture 14</a>.</div>
+</section>
+
+<section>
+  <h2>Staying in the lane</h2>
+  <figure>
+    <iframe class="interactive-only" width="960" height="540" title="NVIDIA’s self-driving car on the road"
+      style="background: url('../../assets/lecture12/nvidia.jpg') center / cover"
+      data-src="https://www.youtube.com/embed/qhUvQiKec2U?autoplay=1&amp;mute=1&amp;playsinline=1&amp;rel=0"
+      data-autoplay allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div class="still">
+      <a href="https://www.youtube.com/watch?v=qhUvQiKec2U"><img width="960" src="../../assets/lecture12/nvidia.jpg" alt="NVIDIA’s test car on the road"></a>
+    </div>
+    <figcaption><a href="https://www.youtube.com/watch?v=qhUvQiKec2U" target="_blank" rel="noopener">NVIDIA’s driving demonstration</a></figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>How NVIDIA trained a car to steer</h2>
+  <div class="body">
+    <p>Three cameras recorded the road as a human drove. Shifting and rotating the images simulated a car drifting out of its lane.</p>
+    <svg viewBox="0 0 1230 335" width="1230" role="img" aria-label="Camera views become shifted or rotated training images. The CNN predicts a steering angle. The error against the corrected human angle feeds back to update the network.">
+      <defs>
+        <marker id="steer-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="var(--fg-dim)"/></marker>
+      </defs>
+      <g fill="var(--bg-2)" stroke="var(--line)" stroke-width="2">
+        <rect x="306" y="10" width="270" height="85" rx="9"/>
+        <rect x="306" y="156" width="270" height="85" rx="9"/>
+        <rect x="684" y="156" width="175" height="85" rx="9" stroke="var(--accent)"/>
+        <circle cx="1152" cy="199" r="32" stroke="var(--red)"/>
+      </g>
+      <g fill="none" stroke="var(--fg-dim)" stroke-width="3" marker-end="url(#steer-arrow)">
+        <path d="M238 53H301"/>
+        <path d="M580 53H1152V162"/>
+        <path d="M238 199H301"/>
+        <path d="M580 199H679"/>
+        <path d="M864 199H1116"/>
+        <path d="M1152 236V312H772V246"/>
+      </g>
+      <image href="../../assets/lecture12/cameras.jpg" x="30" y="128" width="197" height="141"/>
+      <g font-size="24" text-anchor="middle" fill="var(--fg)">
+        <text x="128" y="45">Driver’s steering<tspan x="128" dy="29">angle</tspan></text>
+        <text x="441" y="44">Adjust for shift<tspan x="441" dy="30">and rotation</tspan></text>
+        <text x="864" y="39" fill="var(--green)">Target steering angle</text>
+        <text x="128" y="300">Three cameras</text>
+        <text x="441" y="190">Random shift<tspan x="441" dy="30">and rotation</tspan></text>
+        <text x="772" y="209" font-size="29" fill="var(--accent)">CNN</text>
+        <text x="988" y="183" fill="var(--blue)">Predicted angle</text>
+        <text x="1152" y="209" font-size="38" fill="var(--red)">−</text>
+        <text x="960" y="293">Backpropagate the error</text>
+      </g>
+    </svg>
+    <p>For each altered view, the target angle tells the car how to <b>return to the lane</b>.</p>
+  </div>
+  <aside class="notes"><a href="https://developer.nvidia.com/blog/deep-learning-self-driving-cars/">NVIDIA’s training procedure</a>. At test time the car only needs the centre camera.</aside>
+</section>
+
+<section>
+  <h2>What can we do about previously unseen states?</h2>
+  <div class="body">
+    <p><b>Dataset aggregation (DAgger)</b> starts with human demonstrations.</p>
+    <ol class="spaced">
+      <li>Train a policy on the examples collected so far.</li>
+      <li>Run the policy and record the observations it encounters.</li>
+      <li class="fragment" data-fragment-index="0">Ask an <span class="blue">expert</span> what to do in each of those situations.</li>
+      <li class="fragment" data-fragment-index="0">Add the labelled examples to the dataset and repeat.</li>
+    </ol>
+    <div class="question fragment" data-fragment-index="0">What if no expert is available to label those states?</div>
+  </div>
+</section>
+
+<!-- Part 3. Return to the same Pong state, now without a teacher. -->
+<section class="section-slide">
+  <div class="num">Part 3</div>
+  <h1>Learning from rollouts</h1>
+</section>
+
+<section>
+  <h2>Who tells the paddle which way to move?</h2>
+  <div class="body">
+    <div class="cols" style="grid-template-columns: 460px 1fr">
+      <figure><img width="430" src="../../assets/lecture12/pong.png" alt="A Pong ball approaches the green paddle from below."></figure>
+      <div>
+        <p>The policy gives the probability of moving up.</p>
+        <div class="wide">$$p = \pi_\theta(\text{up}\mid s)$$</div>
+        <p>With an expert’s move, we could train a binary classifier.</p>
+        <div class="takeaway fragment">Sample moves until someone scores. That gives us one <b>rollout</b>.</div>
+      </div>
+    </div>
+  </div>
+  <div class="credit">Frame from <a href="https://drive.google.com/file/d/0BxXI_RttTZAhVUhpbDhiSUFFNjg/view">DeepMind</a>. Example from the <a href="https://sites.google.com/view/deep-rl-bootcamp/lectures">Deep RL Bootcamp</a>.</div>
+</section>
+
+<section>
+  <h2>Collecting rollouts</h2>
+  <div class="body">
+    <p>In rally $\tau_i$, the policy sees state <span class="blue">$s_t^i$</span> and samples a move, <b>up</b> or <b>down</b>.</p>
+    <div class="rallies">
+      <div class="rally win">
+        <div>$\tau_1$</div>
+        <div class="actions">
+          <span class="state">$s_0^1$</span>
+          <span class="move">up</span><span class="state">$s_1^1$</span>
+          <span class="move">down</span><span class="state">$s_2^1$</span>
+          <span class="move">up</span><span class="state">$s_3^1$</span>
+          <span class="move">up</span><span class="state">$s_4^1$</span>
+          <span class="move">down</span><span class="state">$s_5^1$</span>
+          <span class="move">down</span><span class="state">$s_6^1$</span>
+          <span class="move">down</span><span class="state">$s_7^1$</span>
+          <span class="move">up</span><span class="state">$s_8^1$</span>
+        </div>
+        <div class="fragment outcome" data-fragment-index="0">Win +1</div>
+      </div>
+      <div class="rally loss">
+        <div>$\tau_2$</div>
+        <div class="actions">
+          <span class="state">$s_0^2$</span>
+          <span class="move">down</span><span class="state">$s_1^2$</span>
+          <span class="move">up</span><span class="state">$s_2^2$</span>
+          <span class="move">up</span><span class="state">$s_3^2$</span>
+          <span class="move">down</span><span class="state">$s_4^2$</span>
+          <span class="move">up</span><span class="state">$s_5^2$</span>
+          <span class="move">up</span><span class="state">$s_6^2$</span>
+        </div>
+        <div class="fragment outcome" data-fragment-index="0">Loss −1</div>
+      </div>
+      <div class="rally loss">
+        <div>$\tau_3$</div>
+        <div class="actions">
+          <span class="state">$s_0^3$</span>
+          <span class="move">up</span><span class="state">$s_1^3$</span>
+          <span class="move">up</span><span class="state">$s_2^3$</span>
+          <span class="move">down</span><span class="state">$s_3^3$</span>
+          <span class="move">up</span><span class="state">$s_4^3$</span>
+          <span class="move">down</span><span class="state">$s_5^3$</span>
+          <span class="move">up</span><span class="state">$s_6^3$</span>
+          <span class="move">up</span><span class="state">$s_7^3$</span>
+        </div>
+        <div class="fragment outcome" data-fragment-index="0">Loss −1</div>
+      </div>
+      <div class="rally win">
+        <div>$\tau_4$</div>
+        <div class="actions">
+          <span class="state">$s_0^4$</span>
+          <span class="move">down</span><span class="state">$s_1^4$</span>
+          <span class="move">up</span><span class="state">$s_2^4$</span>
+          <span class="move">down</span><span class="state">$s_3^4$</span>
+          <span class="move">up</span><span class="state">$s_4^4$</span>
+          <span class="move">down</span><span class="state">$s_5^4$</span>
+          <span class="move">up</span><span class="state">$s_6^4$</span>
+        </div>
+        <div class="fragment outcome" data-fragment-index="0">Win +1</div>
+      </div>
+    </div>
+    <div class="takeaway fragment" data-fragment-index="0">Every move in a rally gets the <b>same weight</b>, even if just one move decided the point.</div>
+  </div>
+</section>
+
+<section>
+  <h2>How should the probability of moving up change?</h2>
+  <div class="body change">
+    <p>Suppose the paddle moved up when $p=\pi_\theta(\text{up}\mid s)=0.5$.</p>
+    <div class="cols top">
+      <div class="win" style="--after:62.246%">
+        <h3 class="green">Win the rally</h3>
+        <div>$$\text{Maximise: }\htmlClass{green}{+1}\cdot\log p$$</div>
+        <div class="prob" aria-hidden="true"></div>
+        <p class="fragment center" data-fragment-index="0">This term pushes $p$ <span class="green">up</span>.</p>
+      </div>
+      <div class="loss" style="--after:37.754%">
+        <h3 class="red">Lose the rally</h3>
+        <div>$$\text{Maximise: }\htmlClass{red}{-1}\cdot\log p$$</div>
+        <div class="prob" aria-hidden="true"></div>
+        <p class="fragment center" data-fragment-index="0">This term pushes $p$ <span class="red">down</span>.</p>
+      </div>
+    </div>
+    <div class="question fragment" data-fragment-index="0">Why should weighting each move by the final score work on average?</div>
+  </div>
+  <aside class="notes">The dashed line is the starting probability. For a single logit z and p = sigmoid(z), one ascent step of size 1 from z = 0 changes z by ±(1 − p). The bars end at sigmoid(±0.5). In a shared network other terms can pull the same probability in the opposite direction.</aside>
+</section>
+
+<!-- Part 4. Undiscounted finite episodes, r_{t+1} follows a_t as in lecture 11. -->
+<section class="section-slide">
+  <div class="num">Part 4</div>
+  <h1>The policy gradient</h1>
+</section>
+
+<section>
+  <h2>One trajectory</h2>
+  <div class="body">
+    <p>Start in $s_0$. Alternate between sampling an action and observing the next state.</p>
+    <div class="wide">$$\tau=\big(\cb{s_0},\cp{a_0},\cb{s_1},\cp{a_1},\ldots,\cb{s_{T-1}},\cp{a_{T-1}},\cb{s_T}\big)$$</div>
+    <div class="cols top">
+      <div>
+        <h3 class="accent">Policy</h3>
+        <p>Choose an action.</p>
+        $$\cp{a_t}\sim\pi_\theta(\cdot\mid s_t)$$
+      </div>
+      <div>
+        <h3>Environment</h3>
+        <p>Return a new state and a reward.</p>
+        $$\cb{s_{t+1}}\sim P(\cdot\mid s_t,a_t)$$
+        $$\htmlClass{green}{r_{t+1}}=r(s_t,a_t,s_{t+1})$$
+      </div>
+    </div>
+  </div>
+  <aside class="notes">For simplicity the reward is a function of the transition. A stochastic reward can also be included in the environment distribution.</aside>
+</section>
+
+<section>
+  <h2>How likely is this trajectory?</h2>
+  <div class="body">
+    <p>For one step, multiply the probability of the action by the probability of the transition.</p>
+    <div class="wide">$$\cp{\pi_\theta(a_t\mid s_t)}\,\cb{P(s_{t+1}\mid s_t,a_t)}$$</div>
+    <div class="fragment">
+      <p>For the full episode, include the initial state and every step.</p>
+      <div class="box key">$$p_\theta(\tau) =
+        \underbrace{\cb{\rho_0(s_0)}}_{\text{start}}
+        \prod_{t=0}^{T-1}
+        \underbrace{\cp{\pi_\theta(a_t\mid s_t)}}_{\text{policy}}\,
+        \underbrace{\cb{P(s_{t+1}\mid s_t,a_t)}}_{\text{environment}}$$</div>
+    </div>
+  </div>
+  <aside class="notes">Keep a particular trajectory fixed. Ask which factors depend explicitly on the network parameters.</aside>
+</section>
+
+<section>
+  <h2>What do we want to maximise?</h2>
+  <div class="body">
+    <p>For a finite episode, use the undiscounted return $R(\tau)=\sum_{t=0}^{T-1}r_{t+1}$.</p>
+    <div class="wide">$$J(\theta)=\mathbb E_{\tau\sim p_\theta}\big[\htmlClass{green}{R(\tau)}\big]
+      \qquad \theta^* \in \arg\max_\theta J(\theta)$$</div>
+    <div>
+      <p>Estimate the expectation with $N$ rollouts from the <b>current policy</b>.</p>
+      $$J(\theta)\ \approx\ \frac{1}{N}\sum_{i=1}^{N}\htmlClass{green}{R(\tau_i)},\qquad \tau_i\sim p_\theta$$
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Gradient of the objective</h2>
+  <div class="body derivation">
+    <div>$$J(\theta)
+      =\mathbb E_{\tau\sim p_\theta}\left[\underbrace{\htmlClass{green}{R(\tau)}}_{\sum_{t=0}^{T-1}r_{t+1}}\right]
+      = \int p_\theta(\tau)\,\htmlClass{green}{R(\tau)}\,d\tau$$</div>
+    <div class="gradient-steps">
+      <div class="fragment" data-fragment-index="0">$$\nabla_\theta J(\theta)
+        =\int \cb{\nabla_\theta p_\theta(\tau)}\,\htmlClass{green}{R(\tau)}\,d\tau$$</div>
+      <div class="fragment" data-fragment-index="1">$$\phantom{\nabla_\theta J(\theta)}
+        =\int \cb{p_\theta(\tau)}\,
+          \cp{\frac{\nabla_\theta p_\theta(\tau)}{p_\theta(\tau)}}\,\htmlClass{green}{R(\tau)}\,d\tau$$</div>
+      <div class="fragment box log-trick center" data-fragment-index="1">
+        <h3>Log derivative trick</h3>
+        $$\cb{\nabla_\theta p_\theta(\tau)}
+          =\cb{p_\theta(\tau)}\,\cp{\frac{\nabla_\theta p_\theta(\tau)}{p_\theta(\tau)}}
+          =\cb{p_\theta(\tau)}\,\cp{\nabla_\theta\log p_\theta(\tau)}$$
+      </div>
+    </div>
+    <div class="fragment box key" data-fragment-index="2">$$\begin{aligned}
+      \nabla_\theta J(\theta)
+        &=\int \cb{p_\theta(\tau)}\,\cp{\nabla_\theta\log p_\theta(\tau)}\,\htmlClass{green}{R(\tau)}\,d\tau\\[6pt]
+        &=\mathbb E_{\tau\sim\cb{p_\theta}}\!\left[\cp{\nabla_\theta\log p_\theta(\tau)}\,\htmlClass{green}{R(\tau)}\right]
+      \end{aligned}$$</div>
+  </div>
+  <aside class="notes">For discrete trajectories replace the integral by a sum. The realised return stays fixed when differentiating the density of this particular trajectory. For a trajectory of positive probability, multiply and divide by that probability. The chain rule gives the log derivative in the blue box.</aside>
+</section>
+
+<section>
+  <h2>Do we need to differentiate the environment?</h2>
+  <div class="body derivation trajectory-score">
+    <p>How do we compute $\nabla_\theta\log p_\theta(\tau)$?</p>
+    <div>$$p_\theta(\tau)=\cb{\rho_0(s_0)}
+      \prod_{t=0}^{T-1}\cp{\pi_\theta(a_t\mid s_t)}\,\cb{P(s_{t+1}\mid s_t,a_t)}$$</div>
+    <div>$$\log p_\theta(\tau)=\cb{\log\rho_0(s_0)}
+      +\sum_t\left(\cp{\log\pi_\theta(a_t\mid s_t)}
+      +\cb{\log P(s_{t+1}\mid s_t,a_t)}\right)$$</div>
+    <div class="fragment">
+      <p class="center">For a fixed trajectory, neither $\cb{\rho_0}$ nor $\cb{P}$ depends on $\theta$.</p>
+      $$\nabla_\theta\log p_\theta(\tau)
+       =\underbrace{\cb{\nabla_\theta\log\rho_0(s_0)}}_{0}
+       +\sum_t\left(\cp{\nabla_\theta\log\pi_\theta(a_t\mid s_t)}
+       +\underbrace{\cb{\nabla_\theta\log P(s_{t+1}\mid s_t,a_t)}}_{0}\right)$$
+    </div>
+    <div class="fragment box key">$$\nabla_\theta\log p_\theta(\tau)
+      =\sum_{t=0}^{T-1}\cp{\nabla_\theta\log\pi_\theta(a_t\mid s_t)}$$</div>
+  </div>
+  <aside class="notes">We take the derivative at a fixed sequence of states and actions. Changing the policy changes the distribution of trajectories, even though the environment's transition law is fixed.</aside>
+</section>
+
+<section>
+  <h2>Estimating the policy gradient</h2>
+  <div class="body derivation">
+    <div>$$\begin{aligned}
+      \nabla_\theta J(\theta)
+        &=\mathbb E_{\tau\sim p_\theta}\left[\cp{\nabla_\theta\log p_\theta(\tau)}\,\htmlClass{green}{R(\tau)}\right]\\[10pt]
+        &=\mathbb E_{\tau\sim p_\theta}\!\left[
+          \left(\sum_{t=0}^{T-1}\cp{\nabla_\theta\log\pi_\theta(a_t\mid s_t)}\right)
+          \left(\sum_{k=0}^{T-1}\htmlClass{green}{r_{k+1}}\right)\right]
+      \end{aligned}$$</div>
+    <div class="fragment">
+      <p>Estimate the expectation by averaging over $N$ trajectories $\tau_i\sim p_\theta$.</p>
+      <div class="box key">$$
+        \nabla_\theta J(\theta)\approx\widehat g=\frac{1}{N}\sum_{i=1}^{N}\left[
+        \underbrace{\left(\sum_{t=0}^{T_i-1}\cp{\nabla_\theta\log\pi_\theta(a_t^i\mid s_t^i)}\right)}_{\text{computed by backpropagation}}
+        \underbrace{\left(\sum_{k=0}^{T_i-1}\htmlClass{green}{r_{k+1}^i}\right)}_{R(\tau_i)}\right]
+      $$</div>
+    </div>
+  </div>
+  <aside class="notes">PyTorch can differentiate the sum of the log probabilities. We treat the realised rewards as constant weights. This Monte Carlo estimate is unbiased for the on-policy objective.</aside>
+</section>
+
+<section>
+  <h2>REINFORCE (Williams, 1992)</h2>
+  <div class="body">
+    <ol class="spaced">
+      <li>Collect complete episodes with $\pi_\theta$.</li>
+      <li>Compute the Monte Carlo estimate $\widehat g$ from their returns.</li>
+      <li>Take a gradient <b>ascent</b> step and collect fresh episodes.</li>
+    </ol>
+    <div class="wide">$$\theta \gets \theta + \alpha\,\widehat g$$</div>
+    <div class="takeaway">REINFORCE is <b>on-policy</b>. Each update needs episodes from the current policy.</div>
+  </div>
+  <div class="credit"><a href="https://link.springer.com/article/10.1007/BF00992696">Williams (1992)</a>.</div>
+</section>
+
+<section>
+  <h2>REINFORCE in PyTorch</h2>
+  <div class="body" style="gap:18px">
+    <p>At each step, save the log probability of the action we took.</p>
+    <pre class="box code">dist = Categorical(policy(state))
+action = dist.sample()
+log_probs.append(<b>dist.log_prob(action)</b>)</pre>
+    <div class="fragment">
+      <p>At the end of the episode, minimise the negative weighted sum.</p>
+      <pre class="box code">R = sum(rewards)
+loss = <span class="green">-R</span> * torch.cat(log_probs).sum()
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()</pre>
+    </div>
+  </div>
+  <div class="credit">Adapted from the <a href="https://github.com/pytorch/examples/blob/main/reinforcement_learning/reinforce.py">PyTorch REINFORCE example</a>.</div>
+  <aside class="notes">Use a batch of one state. The policy returns softmax probabilities. Initialise log_probs and rewards as empty lists for each new episode. The optimiser descends the loss, so the minus sign gives ascent on expected return.</aside>
+</section>
+
+<section>
+  <h2>REINFORCE on CartPole</h2>
+  <div class="body">
+    <div class="cols" style="grid-template-columns:600px 1fr">
+      <figure>
+        <img class="interactive-only" width="600" height="400" src="../../assets/lecture12/cartpole.gif" alt="Trained REINFORCE policy balancing the pole">
+        <div class="still"><img src="../../assets/lecture12/cartpole.png" alt="The trained policy balances the pole."></div>
+      </figure>
+      <div>
+        <p>CartPole pays $+1$ per step. Every action gets the full episode length as its weight.</p>
+        <div style="margin-top:1.2em">
+          <h3>Training run</h3>
+          <p>10,160 episodes<br><b>872,434 environment steps</b><br>About 6 min 10 s</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">The measurements are from the rerun of reinforce.py with seed 543, using the stopping rule on the comparison slide. The GIF shows a trained policy from the original example.</aside>
+</section>
+
+<!-- Part 5. Variance reduction -->
+<section class="section-slide">
+  <div class="num">Part 5</div>
+  <h1>Reducing the variance</h1>
+</section>
+
+<section>
+  <h2>Which rewards can an action affect?</h2>
+  <div class="body">
+    <p>Consider the last five pushes in a CartPole episode. Each earns $+1$.</p>
+    <div data-widget="rewardtogo"></div>
+    <div class="takeaway">An action can only affect the rewards that come <b>after we take it</b>, starting with $r_{t+1}$.</div>
+  </div>
+  <aside class="notes">Select a push to move the boundary between rewards already collected and rewards still to come. Finish on the last push.</aside>
+</section>
+
+<section>
+  <h2>Reward-to-go</h2>
+  <div class="body">
+    <p>Split the return at the moment we choose $a_t$.</p>
+    <div class="wide">$$R(\tau)=\underbrace{r_1+\cdots+r_t}_{\text{already collected}}
+      + \underbrace{\htmlClass{green}{r_{t+1}+\cdots+r_T}}_{\text{reward-to-go }R_t}$$</div>
+    <div class="fragment">
+      <p>For action $a_t$, past rewards contribute zero on average. We can drop them.</p>
+      <div class="box key">$$\widehat g=\frac{1}{N}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1}
+        \htmlClass{green}{R_t^i}\,\cp{\nabla_\theta\log\pi_\theta(a_t^i\mid s_t^i)}$$</div>
+    </div>
+  </div>
+  <aside class="notes">Conditional on the history before the action, the past return is a constant. The same zero expectation argument used for a baseline applies here.</aside>
+</section>
+
+<section>
+  <h2>Can we do better with a baseline?</h2>
+  <div class="body" style="gap:22px">
+    <div class="cols" style="grid-template-columns: 1fr 465px; gap:30px">
+      <div>$$\nabla_\theta J(\theta)\approx\frac{1}{N}\sum_{i=1}^N
+        \nabla_\theta\log p_\theta(\tau_i)\,R(\tau_i)$$</div>
+      <figure><img width="465" src="../../assets/lecture12/trajectories.jpg" alt="Three trajectories cross a reward landscape. Two follow a ridge and one drops into a region with a lower return."></figure>
+    </div>
+    <div>
+      <p>Each term acts on a <b>whole trajectory</b>.</p>
+      <ul>
+        <li>A <span class="green">positive</span> return pushes the probability of that trajectory up.</li>
+        <li>A <span class="red">negative</span> return pushes its probability down.</li>
+      </ul>
+    </div>
+    <div class="question fragment">What if all the returns are non-negative? What if they are all non-positive?</div>
+  </div>
+  <aside class="notes">Return to the full-trajectory estimator to show the sign of each contribution. Every sampled action along that trajectory shares its weight. Parameter sharing means the combined update may move a particular probability in either direction. Figure from Deep RL Bootcamp.</aside>
+</section>
+
+<section>
+  <h2>Subtracting a baseline</h2>
+  <div class="body derivation">
+    <p>Use the mean return from $M$ earlier episodes as a baseline. This gives <span class="green">positive</span> weights to trajectories above the mean and <span class="red">negative</span> weights to those below it.</p>
+    <div>$$\nabla_\theta J(\theta)\approx\frac{1}{N}\sum_{i=1}^N
+        \nabla_\theta\log p_\theta(\tau_i)\,\big(R(\tau_i)-\cb{b}\big),
+      \qquad \cb{b}=\frac{1}{M}\sum_{j=1}^M R(\tilde\tau_j)$$</div>
+    <div class="fragment">
+      <p>Does subtracting a fixed $b$ change the expected gradient?</p>
+      $$\begin{aligned}
+        \mathbb E_{\tau\sim p_\theta}\!\left[\nabla_\theta\log p_\theta(\tau)\,\cb{b}\right]
+         &=\int \cp{p_\theta(\tau)\,\nabla_\theta\log p_\theta(\tau)}\,\cb{b}\,d\tau\\[5pt]
+         &=\cb{b}\int \cp{\nabla_\theta p_\theta(\tau)}\,d\tau
+           =\cb{b}\,\nabla_\theta\int p_\theta(\tau)\,d\tau
+           =\cb{b}\,\nabla_\theta 1=0
+      \end{aligned}$$
+    </div>
+    <div class="takeaway fragment">A well-chosen baseline reduces variance without changing the expected gradient.</div>
+  </div>
+  <aside class="notes">Use earlier episodes so that the baseline is independent of the current sampled trajectory. Including the same sample in its own batch mean generally biases the estimator. For reward-to-go, condition on the current state and apply the same argument to the action distribution. This allows a baseline that depends on the state.</aside>
+</section>
+
+<section>
+  <h2>How much training did CartPole need?</h2>
+  <div class="body">
+    <p>Each run stops when the smoothed episode return first exceeds <b>475</b> out of 500.</p>
+    <div class="cols" style="grid-template-columns: 450px 1fr; gap:38px">
+      <figure style="position:relative">
+        <img class="interactive-only" width="450" height="300" src="../../assets/lecture12/cartpole-v2.gif" alt="CartPole replay after training with adjusted returns">
+        <img class="interactive-only fragment" data-fragment-index="0" style="position:absolute; inset:0" width="450" height="300" src="../../assets/lecture12/cartpole-ppo.gif" alt="PPO balances the pole for the full episode">
+        <div class="still"><img width="450" src="../../assets/lecture12/cartpole-v2.png" alt="A trained policy balances the pole."></div>
+      </figure>
+      <table class="numtable" style="white-space:nowrap; font-size:.86em">
+        <thead><tr><th>Method</th><th>Episodes</th><th>Steps</th><th>Time</th></tr></thead>
+        <tbody>
+          <tr><td>REINFORCE</td><td>10,160</td><td>872,434</td><td>6 min 10 s</td></tr>
+          <tr><td>Adjusted REINFORCE</td><td>797</td><td class="blue">167,145</td><td>1 min 14 s</td></tr>
+          <tr class="fragment" data-fragment-index="0"><td>PPO</td><td>221</td><td class="green">42,860</td><td>17 s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="takeaway" style="display:grid; align-items:center">
+      <div class="fragment fade-out" data-fragment-index="0" style="grid-area:1/1">Adjusted REINFORCE took about <b>one fifth of the time</b> and used <b>one fifth of the steps</b>.</div>
+      <div class="fragment" data-fragment-index="0" style="grid-area:1/1">In this run, Proximal Policy Optimisation (PPO) used <b>95% fewer steps</b> than vanilla REINFORCE and <b>74% fewer</b> than adjusted REINFORCE.</div>
+    </div>
+  </div>
+  <aside class="notes">One run per method on CartPole-v1 with seed 543. Start the smoothed return at 10 and update it after each episode with 95% of the previous value and 5% of the latest return. All three scripts stop the first time this exceeds 475. Times are approximate and the runs overlapped on the same machine. Compare how many environment steps each method needed to reach the same target.
+
+  The adjusted script uses reward-to-go, a moving average of immediate rewards indexed from the end of the episode, and normalisation within the episode. PPO uses the network from ac.py with a learned value baseline and no dropout. It makes several passes over a batch of 512 steps, clipping the policy ratio in the objective. This comparison measures the full training setups. The first replay is from the original adjusted example. On the reveal the replay switches to the saved PPO policy.</aside>
+</section>
+
+<section class="cartpole-curves" aria-label="How many steps did each method need on CartPole-v1?">
+  <figure role="img" aria-label="Smoothed episode return versus environment steps for seed 543. PPO first exceeds 475 at 42,860 steps, adjusted REINFORCE at 167,145 and vanilla REINFORCE at 872,434.">
+    <img class="dark-plot" width="1240" src="../../assets/lecture12/cartpole-curves.png" alt="">
+    <img class="light-plot" width="1240" src="../../assets/lecture12/cartpole-curves-light.png" alt="">
+  </figure>
+  <aside class="notes">Each dot marks the first time the smoothed return crosses 475. Follow the grey curve to see how a policy can improve and then lose ground. These are the same three runs as on the previous slide.</aside>
+</section>
+
+<section>
+  <h2>Group Relative Policy Optimisation (GRPO)</h2>
+  <div class="body">
+    <p>During training, DeepSeek-R1-Zero sampled 16 solutions to each maths problem. Each solution was a <b>rollout</b> and each token was an <b>action</b>.</p>
+    <p>GRPO uses the mean reward for <b>that problem</b> as its baseline. Solutions above the mean get <span class="green">positive</span> weights and those below it get <span class="red">negative</span> weights.</p>
+    <div class="fragment center" data-fragment-index="0">
+      <h3>DeepSeek-R1-Zero’s single-attempt accuracy on AIME 2024</h3>
+      <div style="font-size:2em; font-weight:600">15.6% <span class="dim" style="margin:0 .55em">→</span> <span class="green">77.9%</span></div>
+    </div>
+  </div>
+  <div class="credit"><a href="https://arxiv.org/pdf/2501.12948">DeepSeek-R1 paper, §2 and Figure 1a</a>.</div>
+  <aside class="notes">Different maths problems have different levels of difficulty. Ask what we should compare a solution with. Think of each solution as one Pong rally. The model samples tokens until it finishes a solution, then a checker scores the answer. The percentages are average pass@1 on the American Invitational Mathematics Examination during this training run. They illustrate the full training procedure. We cannot isolate the effect of normalising rewards from this result.</aside>
+</section>
+
+<section>
+  <h2>GRPO advantage and loss</h2>
+  <div class="body derivation">
+    <p>Sample $N$ solutions to the same problem with $\pi_{\rm old}$. Each solution earns a reward $R_i$.</p>
+    <div class="cols top center">
+      <div>
+        <h3>One advantage per solution</h3>
+        $$\htmlClass{green}{\widehat A_i}
+          =\frac{R_i-\operatorname{mean}(R_1,\ldots,R_N)}
+                 {\operatorname{std}(R_1,\ldots,R_N)}$$
+      </div>
+      <div>
+        <h3>One probability ratio per token</h3>
+        $$\cp{\rho_{it}}=\frac{\pi_\theta(a_t^i\mid s_t^i)}
+                              {\pi_{\rm old}(a_t^i\mid s_t^i)}$$
+      </div>
+    </div>
+    <div class="fragment">
+      <p>All tokens in solution $i$ share $\widehat A_i$. We’ll cover clipping and the KL penalty next semester.</p>
+      <div class="box key">$$\ell_{it}(\theta)=
+        -\min\!\left(
+          \cp{\rho_{it}}\htmlClass{green}{\widehat A_i},\,
+          \operatorname{clip}(\cp{\rho_{it}},1-\varepsilon,1+\varepsilon)\htmlClass{green}{\widehat A_i}
+        \right)
+        +\beta\,D_{\rm KL}\!\left(\pi_\theta(\cdot\mid s_t^i)\Vert\pi_{\rm ref}(\cdot\mid s_t^i)\right)$$</div>
+      <p>Minimise the mean loss across solutions, each averaged over its $T_i$ tokens.</p>
+      $$\mathcal L_{\rm GRPO}(\theta)=\frac1N\sum_{i=1}^{N}\frac1{T_i}\sum_{t=1}^{T_i}\ell_{it}(\theta)$$
+    </div>
+  </div>
+  <div class="credit"><a href="https://arxiv.org/pdf/2402.03300#page=13">Shao et al., DeepSeekMath, §4.1, Eq. (3)</a>.</div>
+  <aside class="notes">Here the state is the problem plus the tokens generated so far. The action is the next token. The group mean and standard deviation are computed for one problem. Above-average solutions get positive weights and below-average ones get negative weights. If all rewards are equal, set the advantages to zero. The fixed-baseline proof does not directly apply because each solution contributes to its own baseline.
+
+  Next semester’s RL course covers clipping and KL regularisation in detail. For now, notice that the group advantage plays the same role as our signed weight in REINFORCE. The old policy generated the samples. At the start of the update each ratio is one. Clipping removes the incentive to raise the ratio above 1 + ε for a positive advantage or lower it below 1 − ε for a negative one. The KL term compares the current and reference next-token distributions at the same prefix. The reference policy stays fixed during the update. The paper maximises an objective, so the loss we minimise has the opposite sign.</aside>
+</section>
+
+<!-- Part 6. Revisit the Pong example and connect policy gradients to value learning. -->
+<section class="section-slide">
+  <div class="num">Part 6</div>
+  <h1>What makes a move good?</h1>
+</section>
+
+<section>
+  <h2>What if the ball is already past the paddle?</h2>
+  <div class="body" style="gap:18px">
+    <div class="cols" style="grid-template-columns: 166px 1fr; gap:40px">
+      <figure><img width="166" src="../../assets/lecture12/pong.png" alt="The ball approaches the green paddle in Pong."></figure>
+      <div>
+        <p>We miss the ball. A few moves later the game gives us $-1$.</p>
+        <p>With discounting, that single penalty gives each earlier action a return of $R_t=-\gamma^{T-1-t}$, where $0&lt;\gamma&lt;1$.</p>
+      </div>
+    </div>
+    <svg viewBox="0 0 1210 285" width="1210" style="margin:0 auto" role="img" aria-label="Discounted returns fall from near zero to minus one. The largest penalties go to moves made after the ball passes the paddle, when the outcome is already certain.">
+      <g font-size="24" fill="var(--fg)">
+        <path d="M56 40H1130V204 C1011 135 902 108 715 78 C482 49 259 46 56 44Z" fill="var(--red)" fill-opacity=".29"/>
+        <path d="M56 44 C259 46 482 49 715 78 C902 108 1011 135 1130 204" fill="none" stroke="var(--red)" stroke-width="4"/>
+        <path d="M56 40H1160 M1144 30L1161 40L1144 50" fill="none" stroke="var(--fg)" stroke-width="3"/>
+        <text x="32" y="48" text-anchor="end">0</text>
+        <text x="1158" y="24" text-anchor="end">Time</text>
+        <path d="M56 40V213 M715 40V213" stroke="var(--fg-dim)" stroke-width="2" stroke-dasharray="6 6"/>
+        <path d="M1130 41V204" stroke="var(--red)" stroke-width="2"/>
+        <circle cx="1130" cy="204" r="6" fill="var(--red)"/>
+        <text x="56" y="248">Start of rally</text>
+        <text x="715" y="248" text-anchor="middle" fill="var(--accent)">Ball passes the paddle</text>
+        <text x="1130" y="248" text-anchor="end" fill="var(--red)">Reward −1</text>
+        <text x="961" y="78" text-anchor="middle">Discounted return</text>
+        <text x="405" y="146" text-anchor="middle">We could still save the point</text>
+        <text x="898" y="184" text-anchor="middle" fill="var(--red)">The point is lost</text>
+      </g>
+    </svg>
+    <div class="takeaway">After the miss, every move gets a large negative weight even though no move can save the point. These terms add noise to the gradient.</div>
+  </div>
+  <aside class="notes">The shaded curve shows the discounted contribution of a single terminal reward, with zero intermediate rewards. Without discounting, the weight would be −1 everywhere.</aside>
+</section>
+
+<section>
+  <h2>Policy optimisation and Q-learning</h2>
+  <div class="body">
+    <div class="cols top">
+      <div>
+        <h3>Policy optimisation</h3>
+        <ul class="spaced">
+          <li>Optimise expected return directly.</li>
+          <li>Extend the policy with recurrence or auxiliary objectives.</li>
+          <li>REINFORCE needs fresh data after each policy update.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Q-learning</h3>
+        <ul class="spaced">
+          <li>Learn action values using the Bellman equation.</li>
+          <li>Choose the action with the highest estimated value.</li>
+          <li>Learn <b>off-policy</b> by reusing data from other policies. This can save environment steps.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Distinguish optimiser steps from environment interactions. REINFORCE can make fewer gradient updates while using more samples. Q-learning can learn off-policy.</aside>
+</section>
+
+<section>
+  <h2>Actor–critic methods</h2>
+  <div class="body" style="gap:18px">
+    <div class="flow">
+      <div>
+        <h3>Actor</h3>
+        <div class="wide">$$a_t\sim\pi_\theta(\cdot\mid s_t)$$</div>
+        <p>Chooses an action.</p>
+      </div>
+      <div class="arrow">→</div>
+      <div>
+        <h3>Critic</h3>
+        <div class="wide">$$Q_w(s_t,a_t)$$</div>
+        <p>Estimates its return.</p>
+      </div>
+    </div>
+    <div class="fragment" data-fragment-index="0">
+      <p>Train the critic to predict returns. Use its estimate to weight the actor’s update.</p>
+      <div class="box key">$$\underbrace{\cb{Q_w(s_t,a_t)}}_{\text{critic's estimate}}\,
+          \underbrace{\cp{\nabla_\theta\log\pi_\theta(a_t\mid s_t)}}_{\text{actor's gradient}}$$</div>
+    </div>
+    <div class="fragment" data-fragment-index="1">
+      <p>Most of the current SOTA models are in some way derivatives of this method.</p>
+      <p class="accent">More on that, on the RL course next semester :)</p>
+    </div>
+  </div>
+  <aside class="notes">This is one version with an action-value critic. A state-value critic can instead help estimate an advantage. The reinforcement learning course covers these methods in more detail.</aside>
+</section>
+
+<section>
+  <h2>Further reading</h2>
+  <div class="body" style="gap:20px">
+    <div><a href="https://sites.google.com/view/deep-rl-bootcamp/home">Deep RL Bootcamp</a>
+      <p class="small">Lectures on policy gradients and actor–critic methods.</p></div>
+    <div><a href="https://cs182sp21.github.io/">Berkeley CS 182, Deep Learning</a>
+      <p class="small">Lectures 14–16 cover imitation learning and deep reinforcement learning.</p></div>
+    <div><a href="https://udlbook.github.io/udlbook/">Understanding Deep Learning</a>
+      <p class="small">Simon Prince’s chapter on reinforcement learning includes the policy gradient derivation.</p></div>
+    <div><a href="https://web.stanford.edu/class/psych209/Readings/SuttonBartoIPRLBook2ndEd.pdf">Reinforcement Learning: An Introduction</a>
+      <p class="small">Richard Sutton and Andrew Barto give a detailed treatment of policy gradient methods in chapter 13.</p></div>
+  </div>
+</section>
+
+<section id="feedback" class="title-slide">
+  <h1>Feedback</h1>
+  <div style="display:flex; align-items:center; gap:1.5em; margin-top:0.5em">
+    <a href="https://tinyurl.com/yksj29ku" style="border:0">
+      <img src="../../assets/lecture12/yksj29ku-qr.svg" alt="QR code for the feedback form at tinyurl.com/yksj29ku" style="display:block; width:330px; height:330px; box-sizing:content-box; padding:40px; background:#fff; border-radius:8px; margin:0">
+    </a>
+    <div>
+      <p>Your feedback helps me improve the next lecture.</p>
+      <p style="font-family:var(--mono); font-size:1.1em"><a href="https://tinyurl.com/yksj29ku">tinyurl.com/yksj29ku</a></p>
+      <p class="small">Three anonymous questions. No login required.</p>
+    </div>
+  </div>
+</section>
+
+</div></div>
+<script type="module" src="../../shared/deck.js"></script>
+</body>
+</html>

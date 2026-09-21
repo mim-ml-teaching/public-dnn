@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>einsum, one multiply-add at a time</title>
+<style>
+/* Palette matches the flow-matching figures: dark by default, light when the blog (or ?theme=light) asks for it. */
+:root {
+  --bg: #15171c; --bg2: #1e2128; --bg3: #272b34;
+  --fg: #e7e9ee; --dim: #9aa1ae; --line: #3a3f4b;
+  --accent: #f2b134; --accent-soft: rgba(242,177,52,0.16);
+  --blue: #5ab0ff; --red: #ff6b6b; --green: #5fd38d; --purple: #b28dff; --cyan: #4fd1c5; --pink: #ff8ad8; --orange: #ff9f43; --lime: #a3e635;
+  --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --cell: 34px;
+  color-scheme: dark;
+}
+:root.light {
+  --bg: #ffffff; --bg2: #f3f4f6; --bg3: #e8eaee;
+  --fg: #1b1d22; --dim: #555c69; --line: #c8ccd3;
+  --accent: #b27a00; --accent-soft: rgba(178,122,0,0.13);
+  --blue: #1c6ed0; --red: #d23c3c; --green: #17914a; --purple: #7546d6; --cyan: #0f8a80; --pink: #c2329b; --orange: #c96200; --lime: #4d7c0f;
+  color-scheme: light;
+}
+html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; -webkit-text-size-adjust: 100%; }
+#stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; width: 960px; }
+.fig { font-family: var(--sans); color: var(--fg); font-size: 15px; line-height: 1.35; padding: 8px; box-sizing: border-box; }
+.fig.compact { --cell: 28px; }
+.mono { font-family: var(--mono); }
+.dim { color: var(--dim); }
+
+/* top bar: spec + presets */
+.top { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.spec-in { font: 17px var(--mono); width: 30em; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 8px; }
+.spec-in:focus { outline: none; border-color: var(--accent); }
+.spec-in.bad { border-color: var(--red); }
+.presets { display: flex; flex-wrap: wrap; gap: 5px; }
+button { font: 13px var(--sans); color: var(--fg); background: var(--bg3); border: 1px solid var(--line);
+  border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.active { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: 0.4; cursor: default; }
+.err { color: var(--red); font-size: 13px; min-height: 1.2em; margin-top: 3px; }
+
+.headline { margin: 6px 0 2px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.call { font: 18px var(--mono); }
+.desc { color: var(--dim); font-size: 14px; }
+.legend { font-size: 13px; color: var(--dim); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.legend .chip { font-family: var(--mono); font-weight: 600; }
+.summed-mark { text-decoration: underline dashed; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+
+/* body: tensors on the left, code on the right */
+.main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.board { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-height: 250px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; }
+.op { font: 22px var(--mono); color: var(--dim); }
+.tensor { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.tname { font: 15px var(--mono); }
+.tshape { font-size: 11.5px; color: var(--dim); font-family: var(--mono); }
+.slices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: flex-start; }
+.slices-grid { display: grid; gap: 6px; align-items: start; }
+.rank5-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: flex-start; }
+.slice-group { border: 1px solid var(--line); border-radius: 8px; padding: 5px 7px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.slice { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.slice.boxed { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: rgba(127,127,127,0.04); }
+.slicecap { font: 11.5px var(--mono); }
+
+/* slice-focus selector for 4D/5D tensors */
+.slice-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-bottom: 2px;
+  padding: 4px 7px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.slice-dim { display: inline-flex; align-items: center; gap: 3px; font: 11.5px var(--mono); }
+.spill { font: 11.5px var(--mono); min-width: 20px; height: 20px; padding: 0 4px; border-radius: 4px;
+  background: var(--bg2); border: 1px solid var(--line); color: var(--dim); cursor: pointer; }
+.spill:hover { border-color: var(--accent); color: var(--fg); }
+.spill.sel { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.spill.pinned { box-shadow: 0 0 0 1px var(--accent); }
+
+.grid { display: grid; gap: 3px; }
+.cell { min-width: var(--cell); height: var(--cell); box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  font: 14px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 0 3px;
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; }
+.fig.compact .cell { font-size: 13px; }
+.hdr { min-width: var(--cell); height: 18px; display: flex; align-items: center; justify-content: center; font: 11.5px var(--mono); }
+.rhdr { min-width: 22px; height: var(--cell); display: flex; align-items: center; justify-content: flex-end; padding-right: 3px; font: 11.5px var(--mono); }
+.corner { min-width: 22px; white-space: nowrap; height: 18px; font: 11px var(--mono); display: flex; align-items: center; justify-content: flex-end; padding-right: 3px; }
+.cell.warm { background: var(--accent-soft); }
+.cell.hot { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.cell.empty { color: var(--dim); }
+.cell.partial { color: var(--accent); font-weight: 600; }
+.cell.diag-off { opacity: 0.35; }
+
+/* terms of the current output cell */
+.terms { margin-top: 8px; min-height: 26px; font: 14.5px var(--mono); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.terms .lhs { margin-right: 4px; }
+.terms .t { padding: 1px 5px; border-radius: 4px; }
+.terms .t.done { color: var(--fg); }
+.terms .t.cur { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.terms .t.todo { color: var(--dim); opacity: 0.6; }
+.terms .eq { color: var(--dim); }
+
+/* loop-nest code */
+.code { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 13.5px/1.75 var(--mono); }
+.fig.compact .code { font-size: 12px; line-height: 1.65; }
+.code .ln { display: flex; justify-content: space-between; gap: 8px; white-space: pre; }
+.code .tag { font-size: 11px; color: var(--dim); }
+.code .val { font-weight: 600; min-width: 3.2em; text-align: right; }
+.code .kw { color: var(--purple); }
+.code .body { border-radius: 4px; }
+.code .body.flash { background: var(--accent-soft); }
+.code .comment { color: var(--dim); }
+.stats { margin-top: 8px; font-size: 12.5px; color: var(--dim); }
+.stats b { color: var(--fg); font-family: var(--mono); font-weight: 600; }
+
+/* controls */
+.ctl { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 10px; font-size: 13px; }
+.ctl label { color: var(--dim); }
+input[type=range] { accent-color: var(--accent); }
+.sizes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sizes input { font: 13px var(--mono); width: 2.6em; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 3px; text-align: right; }
+.readout { font-family: var(--mono); color: var(--dim); min-width: 7.5em; }
+.sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+</style>
+</head>
+<body>
+<div id="stage"><div class="fig" id="fig">
+  <div class="top">
+    <input class="spec-in" id="specIn" spellcheck="false" autocomplete="off" aria-label="einsum subscripts">
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="err" id="err"></div>
+  <div class="headline"><span class="call" id="call"></span><span class="desc" id="desc"></span></div>
+  <div class="legend" id="legend"></div>
+  <div class="main">
+    <div>
+      <div class="board" id="board"></div>
+      <div class="terms" id="terms"></div>
+    </div>
+    <div>
+      <div class="code" id="code"></div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+  <div class="ctl">
+    <button id="bStart" title="reset">⏮</button>
+    <button id="bBack" title="one step back">◀</button>
+    <button id="bPlay" style="min-width:6.2em">▶ play</button>
+    <button id="bFwd" title="one step forward">▶|</button>
+    <button id="bEnd" title="jump to the end">⏭</button>
+    <input type="range" id="scrub" min="0" max="1" value="0" style="width:12em" aria-label="step">
+    <span class="readout" id="readout"></span>
+    <span class="sep"></span>
+    <label>speed</label><input type="range" id="speed" min="0" max="5" step="1" value="2" style="width:6em" aria-label="speed">
+    <span class="sep"></span>
+    <span class="sizes" id="sizes"></span>
+    <button id="bSlices" style="display:none" title="switch between active 2D slice and all unfolded slices"></button>
+    <button id="bShuffle" title="new random numbers">new numbers</button>
+  </div>
+</div></div>
+
+<script>
+(() => {
+/* ---------- theme: follow the blog page, ?theme=..., or the OS ---------- */
+function parentTheme() {
+  try { if (parent !== window) { const d = parent.document.documentElement;
+    const t = d.getAttribute('data-theme') || d.getAttribute('data-theme-setting');
+    if (t === 'dark' || t === 'light') return t; } } catch (e) {}
+  return null;
+}
+function applyTheme() {
+  const q = new URLSearchParams(location.search).get('theme');
+  const t = q || parentTheme() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.classList.toggle('light', t !== 'dark');
+}
+applyTheme();
+try { if (parent !== window) new MutationObserver(applyTheme).observe(parent.document.documentElement,
+  { attributes: true, attributeFilter: ['data-theme', 'data-theme-setting'] }); } catch (e) {}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+/* ---------- presets ---------- */
+const PRESETS = [
+  { id: 'dot', name: 'dot',        spec: 'i,i->',        sizes: { i: 4 },                 desc: 'dot product  a · b' },
+  { id: 'outer', name: 'outer',      spec: 'i,j->ij',      sizes: { i: 3, j: 4 },           desc: 'outer product  a bᵀ (nothing is summed)' },
+  { id: 'matvec', name: 'mat × vec',  spec: 'ij,j->i',      sizes: { i: 3, j: 4 },           desc: 'matrix–vector product  A @ x' },
+  { id: 'matmul', name: 'mat × mat',  spec: 'ij,jk->ik',    sizes: { i: 3, j: 4, k: 2 },     desc: 'matrix product  A @ B' },
+  { id: 'transpose', name: 'transpose',  spec: 'ij->ji',       sizes: { i: 2, j: 3 },           desc: 'transpose  Aᵀ (only a relabelling)' },
+  { id: 'rowsum', name: 'row sums',   spec: 'ij->i',        sizes: { i: 3, j: 4 },           desc: 'sum over j  A.sum(dim=1)' },
+  { id: 'sumall', name: 'sum all',    spec: 'ij->',         sizes: { i: 3, j: 3 },           desc: 'sum of all entries  A.sum()' },
+  { id: 'trace', name: 'trace',      spec: 'ii->',         sizes: { i: 4 },                 desc: 'trace  Σᵢ Aᵢᵢ (a repeated letter walks the diagonal)' },
+  { id: 'diag', name: 'diagonal',   spec: 'ii->i',        sizes: { i: 4 },                 desc: 'diagonal  torch.diagonal(A)' },
+  { id: 'hadamard', name: 'Hadamard',   spec: 'ij,ij->ij',    sizes: { i: 2, j: 3 },           desc: 'element-wise product  A * B' },
+  { id: 'bilinear', name: 'bilinear',   spec: 'i,ij,j->',     sizes: { i: 3, j: 3 },           desc: 'bilinear form  xᵀ A y' },
+  { id: 'bmm', name: 'batch mat×mat', spec: 'bij,bjk->bik', sizes: { b: 2, i: 2, j: 3, k: 2 }, desc: 'batched matrix product  torch.bmm(A, B)' },
+  { id: 'linear', name: 'linear layer', spec: 'bi,oi->bo',    sizes: { b: 2, i: 3, o: 2 },     desc: 'nn.Linear on a batch  x @ Wᵀ (no transpose needed)' },
+  { id: 'gram', name: 'Gram matrix', spec: 'nd,md->nm',     sizes: { n: 3, m: 3, d: 2 },     desc: 'all pairwise dot products  X @ Xᵀ (pass the same X twice)' },
+  { id: 'scores', name: 'attn scores', spec: 'qd,kd->qk',     sizes: { q: 3, k: 3, d: 2 },     desc: 'attention scores  Q @ Kᵀ (then divide by √d and softmax)' },
+  { id: 'attnout', name: 'attn output', spec: 'qk,kd->qd',     sizes: { q: 3, k: 3, d: 2 },     desc: 'attention output  P @ V (P = softmax of the scores)' },
+  { id: 'mhscores', name: 'multi-head scores', spec: 'hqd,hkd->hqk', sizes: { h: 2, q: 2, k: 3, d: 2 }, desc: 'scores for every head at once: h is carried along like a batch' },
+  { id: 'bhmhscores', name: '4D attn scores', spec: 'bhqd,bhkd->bhqk', sizes: { b: 2, h: 2, q: 2, k: 2, d: 2 }, desc: 'batched multi-head attention scores across 4D tensors' },
+  { id: 'gqa5d', name: '5D GQA scores', spec: 'bghqd,bgkd->bghqk', sizes: { b: 2, g: 2, h: 2, q: 2, k: 2, d: 2 }, desc: 'grouped-query attention: 5D queries against 4D keys' },
+  { id: 'linear-named', name: 'linear (named)', spec: 'batch d_in, d_out d_in -> batch d_out', sizes: { batch: 2, d_in: 3, d_out: 2 },
+    desc: 'the linear layer again, with einops-style axis names' },
+  { id: 'scores-named', name: 'attn scores (named)', spec: 'head query d, head key d -> head query key', sizes: { head: 2, query: 2, key: 3, d: 2 },
+    desc: 'multi-head scores with words instead of letters: same loops, easier to read' },
+];
+const COLORS = ['--blue', '--red', '--green', '--purple', '--cyan', '--pink', '--orange', '--lime'];
+const NAMES = ['A', 'B', 'C'];
+const MAX_STEPS = 2500, MAX_SIZE = 5, MAX_INDICES = 5, MAX_UNFOLD_SLICES = 12;
+const SPEEDS = [1, 2, 4, 8, 16, 40];   // multiply-adds per second
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const fmt = v => (v < 0 ? '−' + (-v) : String(v));
+const fmtP = v => (v < 0 ? '(−' + (-v) + ')' : String(v));
+
+let S = null;            // the current, valid configuration
+let t = 0;               // number of multiply-adds already done (0..N)
+let playing = false, acc = 0, last = 0, autoplayed = false;
+let sliceMode = 'auto';  // 'auto' | 'slice' | 'all'
+let seed = 7;
+
+/* ---------- parsing ---------- */
+/* Two notations are accepted:
+- NumPy / torch style, one letter per axis:            'ij,jk->ik'        (the arrow is optional)
+- einops style, whole words separated by spaces:      'row d, col d -> row col'  (the arrow is required, as in einops)
+   The figure switches to words as soon as an operand contains a space. */
+function parse(raw, sizeHint) {
+  raw = raw.trim();
+  if (!raw) throw 'type subscripts, e.g. ij,jk->ik  or  batch d_in, d_out d_in -> batch d_out';
+  if ((raw.match(/->/g) || []).length > 1) throw 'use at most one ->';
+  const [lhsRaw, rhsRaw] = raw.split('->');
+  const ops = lhsRaw.split(',').map(s => s.trim());
+  const named = [...ops, (rhsRaw || '').trim()].some(s => /\s/.test(s));
+  const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+  let inputs, rhs;
+  if (named) {
+    if (rhsRaw === undefined) throw 'with named axes, write the output after -> (einops needs it too)';
+    inputs = ops.map(s => s ? s.split(/\s+/) : []);
+    rhs = rhsRaw.trim() ? rhsRaw.trim().split(/\s+/) : [];
+    const bad = [...inputs.flat(), ...rhs].find(n => !NAME.test(n));
+    if (bad) throw `"${bad}" is not a valid axis name: use letters, digits and _, starting with a letter`;
+  } else {
+    if (!/^[A-Za-z,]*$/.test(ops.join(',')) || (rhsRaw !== undefined && !/^[A-Za-z]*$/.test(rhsRaw.trim())))
+      throw 'use letters, commas and an optional ->, or whole words separated by spaces';
+    inputs = ops.map(s => s.split(''));
+    rhs = rhsRaw === undefined ? undefined : rhsRaw.trim().split('').filter(Boolean);
+  }
+  const spec = named
+    ? inputs.map(x => x.join(' ')).join(', ') + ' -> ' + rhs.join(' ')
+    : inputs.map(x => x.join('')).join(',') + (rhs === undefined ? '' : '->' + rhs.join(''));
+  if (inputs.length > 3) throw 'at most three operands in this figure';
+  if (inputs.some(x => x.length === 0)) throw 'every operand needs at least one index';
+  if (inputs.some(x => x.length > MAX_INDICES)) throw `at most ${MAX_INDICES} indices per operand in this figure`;
+  const counts = {};
+  inputs.flat().forEach(l => counts[l] = (counts[l] || 0) + 1);
+  const letters = [...new Set(inputs.flat())];
+  let out;
+  if (rhs === undefined) out = letters.filter(l => counts[l] === 1).sort();   // implicit mode, as in NumPy
+  else out = rhs;
+  if (new Set(out).size !== out.length) throw 'an output index may appear only once';
+  if (out.length > MAX_INDICES) throw `at most ${MAX_INDICES} output indices in this figure`;
+  const missing = out.filter(l => !letters.includes(l));
+  if (missing.length) throw `output index ${missing.join(', ')} does not appear in any input`;
+  const summed = letters.filter(l => !out.includes(l));
+  const maxRank = Math.max(out.length, ...inputs.map(x => x.length));
+  const defaultSz = (maxRank >= 4 || letters.length >= 5) ? 2 : 3;
+  const sizes = {};
+  letters.forEach(l => {
+    const prev = (!sizeHint && S && S.sizes[l] && maxRank < 4) ? S.sizes[l] : null;
+    const base = (sizeHint && sizeHint[l]) || prev || defaultSz;
+    sizes[l] = Math.max(1, Math.min(MAX_SIZE, base));
+  });
+  const order = [...out, ...summed];
+  let N = order.reduce((p, l) => p * sizes[l], 1);
+  if (!sizeHint && N > MAX_STEPS) {
+    while (N > MAX_STEPS) {
+      const biggest = order.reduce((a, b) => sizes[a] >= sizes[b] ? a : b);
+      if (sizes[biggest] <= 1) break;
+      sizes[biggest]--;
+      N = order.reduce((p, l) => p * sizes[l], 1);
+    }
+  }
+  if (N > MAX_STEPS) throw `that is ${N} multiply-adds (max ${MAX_STEPS}); make some sizes smaller`;
+  const color = {};
+  letters.forEach((l, i) => color[l] = `var(${COLORS[i % COLORS.length]})`);
+  return { spec: (rhs === undefined ? spec + '->' + out.join('') : spec), implicit: rhs === undefined, named,
+           inputs, out, letters, summed, sizes, order, N, color, maxRank };
+}
+
+/* ---------- data ---------- */
+function rng() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+function coords(shape) {            // all index tuples of a shape, last index fastest
+  let res = [[]];
+  for (const n of shape) { const nx = []; for (const r of res) for (let v = 0; v < n; v++) nx.push([...r, v]); res = nx; }
+  return res;
+}
+function makeData() {
+  S.data = S.inputs.map(idx => {
+    const m = {};
+    coords(idx.map(l => S.sizes[l])).forEach(c => m[c.join(',')] = Math.floor(rng() * 6) - 2);   // -2..3
+    return m;
+  });
+}
+function assign(step) {             // mixed-radix decode: preserved indices outer, summed inner
+  const a = {}; let r = step;
+  for (let k = S.order.length - 1; k >= 0; k--) { const l = S.order[k]; a[l] = r % S.sizes[l]; r = Math.floor(r / S.sizes[l]); }
+  return a;
+}
+const keyOf = (idx, a) => idx.map(l => a[l]).join(',');
+const termOf = a => S.inputs.map((idx, o) => S.data[o][keyOf(idx, a)]);
+const perOut = () => S.summed.reduce((p, l) => p * S.sizes[l], 1);
+const outerCountOf = idx => idx.length <= 2 ? 1 : idx.slice(0, idx.length - 2).reduce((p, l) => p * S.sizes[l], 1);
+
+/* ---------- rendering helpers ---------- */
+function letterSpan(l, extra) {
+  const s = el('span', 'mono' + (extra ? ' ' + extra : ''), l);
+  s.style.color = S.color[l]; if (S.summed.includes(l)) s.classList.add('summed-mark');
+  return s;
+}
+function idxList(idx) {             // "[i,j]" with coloured letters
+  const f = document.createDocumentFragment();
+  f.append('[');
+  idx.forEach((l, k) => { if (k) f.append(','); f.append(letterSpan(l)); });
+  f.append(']');
+  return f;
+}
+function sliceLabel(pairs) {
+  const cap = el('div', 'slicecap');
+  pairs.forEach(([l, v], k) => { if (k) cap.append(', '); cap.append(letterSpan(l)); cap.append('=' + v); });
+  return cap;
+}
+function diagOk(idx, parts) {
+  const seen = {};
+  for (let k = 0; k < idx.length; k++) {
+    const l = idx[k];
+    if (seen[l] != null && seen[l] !== parts[k]) return false;
+    seen[l] = parts[k];
+  }
+  return true;
+}
+
+function gridEl(rowL, colL, prefix, store, oi) {
+  const nr = rowL ? S.sizes[rowL] : 1, nc = colL ? S.sizes[colL] : 1;
+  const g = el('div', 'grid');
+  g.style.gridTemplateColumns = `auto repeat(${nc}, auto)`;
+  const corner = el('div', 'corner');
+  if (rowL) corner.append(letterSpan(rowL)); if (rowL && colL) corner.append('╲');
+  g.append(corner);
+  for (let c = 0; c < nc; c++) { const h = el('div', 'hdr', colL ? String(c) : ''); if (colL) h.style.color = S.color[colL]; g.append(h); }
+  if (colL && !rowL) corner.append(letterSpan(colL));
+  for (let r = 0; r < nr; r++) {
+    const rh = el('div', 'rhdr', rowL ? String(r) : ''); if (rowL) rh.style.color = S.color[rowL]; g.append(rh);
+    for (let c = 0; c < nc; c++) {
+      const parts = [...prefix]; if (rowL) parts.push(r); if (colL) parts.push(c);
+      const key = parts.join(',');
+      const cell = el('div', 'cell');
+      if (oi != null && !diagOk(S.inputs[oi], parts)) cell.classList.add('diag-off');
+      store[key] = cell; g.append(cell);
+    }
+  }
+  return g;
+}
+
+function shouldFocusSlices(idx) {
+  if (idx.length <= 3) return false;
+  const oc = outerCountOf(idx);
+  if (oc > MAX_UNFOLD_SLICES) return true;
+  if (sliceMode === 'slice') return true;
+  if (sliceMode === 'all') return false;
+  return oc > 4;
+}
+
+function tensorEl(name, idx, store, oi) {
+  const w = el('div', 'tensor');
+  const title = el('div', 'tname'); title.append(name); title.append(idxList(idx)); w.append(title);
+  const rank = idx.length;
+  if (rank === 0) {
+    const g = el('div', 'grid'); const c = el('div', 'cell'); c.style.minWidth = '48px'; store[''] = c; g.append(c); w.append(g);
+  } else if (rank === 1) {
+    w.append(gridEl(null, idx[0], [], store, oi));
+  } else if (rank === 2) {
+    w.append(gridEl(idx[0], idx[1], [], store, oi));
+  } else if (rank === 3) {
+    const sl = el('div', 'slices');
+    for (let v = 0; v < S.sizes[idx[0]]; v++) {
+      const s = el('div', 'slice');
+      s.append(sliceLabel([[idx[0], v]]), gridEl(idx[1], idx[2], [v], store, oi));
+      sl.append(s);
+    }
+    w.append(sl);
+  } else if (shouldFocusSlices(idx)) {
+    const outerIdx = idx.slice(0, rank - 2);
+    const nav = el('div', 'slice-nav');
+    const viewer = { idx, outerIdx, oi, isOut: oi == null, cells2d: {}, pills: [], pinned: null };
+    outerIdx.forEach((l, d) => {
+      const row = el('span', 'slice-dim');
+      row.append(letterSpan(l), '=');
+      const btns = [];
+      for (let v = 0; v < S.sizes[l]; v++) {
+        const bt = el('button', 'spill', String(v));
+        bt.type = 'button';
+        bt.title = `inspect ${l}=${v}`;
+        bt.onclick = () => {
+          stop();
+          const cur = t > 0 && t <= S.N ? assign(t - 1) : null;
+          if (!viewer.pinned) viewer.pinned = outerIdx.map(ol => cur ? cur[ol] : 0);
+          viewer.pinned[d] = v;
+          render();
+        };
+        btns.push(bt);
+        row.append(bt);
+      }
+      viewer.pills.push(btns);
+      nav.append(row);
+    });
+    w.append(nav, gridEl(idx[rank - 2], idx[rank - 1], [], viewer.cells2d, null));
+    S.viewers.push(viewer);
+  } else if (rank === 4) {
+    const sg = el('div', 'slices-grid');
+    sg.style.gridTemplateColumns = `repeat(${S.sizes[idx[1]]}, auto)`;
+    for (let v0 = 0; v0 < S.sizes[idx[0]]; v0++) {
+      for (let v1 = 0; v1 < S.sizes[idx[1]]; v1++) {
+        const s = el('div', 'slice boxed');
+        s.append(sliceLabel([[idx[0], v0], [idx[1], v1]]), gridEl(idx[2], idx[3], [v0, v1], store, oi));
+        sg.append(s);
+      }
+    }
+    w.append(sg);
+  } else {
+    const wrap = el('div', 'rank5-wrap');
+    for (let v0 = 0; v0 < S.sizes[idx[0]]; v0++) {
+      const grp = el('div', 'slice-group');
+      grp.append(sliceLabel([[idx[0], v0]]));
+      const sg = el('div', 'slices-grid');
+      sg.style.gridTemplateColumns = `repeat(${S.sizes[idx[2]]}, auto)`;
+      for (let v1 = 0; v1 < S.sizes[idx[1]]; v1++) {
+        for (let v2 = 0; v2 < S.sizes[idx[2]]; v2++) {
+          const s = el('div', 'slice boxed');
+          s.append(sliceLabel([[idx[1], v1], [idx[2], v2]]), gridEl(idx[3], idx[4], [v0, v1, v2], store, oi));
+          sg.append(s);
+        }
+      }
+      grp.append(sg);
+      wrap.append(grp);
+    }
+    w.append(wrap);
+  }
+  w.append(el('div', 'tshape', 'shape (' + idx.map(l => S.sizes[l]).join(', ') + (rank === 1 ? ',' : '') + ')'));
+  return w;
+}
+
+/* ---------- build the figure for a configuration ---------- */
+function build() {
+  $('fig').classList.toggle('compact', S.maxRank >= 4);
+
+  // call line
+  const call = $('call'); call.textContent = '';
+  const ops = S.inputs.map((_, o) => NAMES[o]).join(', ');
+  if (S.named) {   // einops puts the tensors first and the pattern last
+    call.append('einops.einsum(' + ops + ", '");
+    S.inputs.forEach((idx, o) => { if (o) call.append(', '); idx.forEach((l, k) => { if (k) call.append(' '); call.append(letterSpan(l)); }); });
+    call.append(' -> '); S.out.forEach((l, k) => { if (k) call.append(' '); call.append(letterSpan(l)); });
+    call.append("')");
+  } else {
+    call.append("einsum('");
+    S.inputs.forEach((idx, o) => { if (o) call.append(','); idx.forEach(l => call.append(letterSpan(l))); });
+    call.append('->'); S.out.forEach(l => call.append(letterSpan(l)));
+    call.append("', " + ops + ')');
+  }
+  const pre = PRESETS.find(p => p.spec === S.spec);
+  $('desc').textContent = pre ? pre.desc : (S.implicit ? 'implicit output: letters seen exactly once, in alphabetical order' : (S.named ? 'named axes, einops style: one word per axis, separated by spaces' : ''));
+
+  // legend
+  const lg = $('legend'); lg.textContent = '';
+  const kept = el('span'); kept.append('preserved: ');
+  if (S.out.length) S.out.forEach((l, k) => { if (k) kept.append(' '); kept.append(letterSpan(l, 'chip')); }); else kept.append('none, the result is a scalar');
+  const sum = el('span'); sum.append('summed: ');
+  if (S.summed.length) S.summed.forEach((l, k) => { if (k) sum.append(' '); sum.append(letterSpan(l, 'chip')); }); else sum.append('none, nothing is added up');
+  lg.append(kept, sum, el('span', '', 'rule: multiply the elements indexed by the corresponding letters, sum over letters missing after ->'));
+
+  // tensors
+  const b = $('board'); b.textContent = '';
+  S.cells = S.inputs.map(() => ({})); S.outCells = {}; S.viewers = [];
+  S.inputs.forEach((idx, o) => { if (o) b.append(el('span', 'op', '×')); b.append(tensorEl(NAMES[o], idx, S.cells[o], o)); });
+  b.append(el('span', 'op', '→'));
+  b.append(tensorEl('out', S.out, S.outCells, null));
+
+  // slice mode toggle button for 4D/5D specs
+  const bSl = $('bSlices');
+  const allHighRank = [...S.inputs, S.out].filter(x => x.length >= 4);
+  const canUnfoldAny = allHighRank.some(x => outerCountOf(x) <= MAX_UNFOLD_SLICES);
+  if (allHighRank.length && canUnfoldAny) {
+    const anyFocused = S.viewers.length > 0;
+    bSl.style.display = '';
+    bSl.textContent = anyFocused ? 'show all slices' : 'active slice only';
+  } else {
+    bSl.style.display = 'none';
+  }
+
+  // code
+  const code = $('code'); code.textContent = '';
+  const ind = k => (S.order.length >= 6 ? ' ' : '  ').repeat(k);
+  const z = el('div', 'ln'); z.append(el('span', '', 'out = zeros(' + (S.out.length ? S.out.map(l => S.sizes[l]).join(', ') : '') + ')'));
+  code.append(z);
+  S.loopVals = {};
+  S.order.forEach((l, k) => {
+    const ln = el('div', 'ln'); const left = el('span');
+    left.append(ind(k)); left.append(el('span', 'kw', 'for ')); left.append(letterSpan(l)); left.append(' in range(' + S.sizes[l] + '):');
+    const right = el('span'); right.append(el('span', 'tag', S.summed.includes(l) ? 'summed ' : 'preserved ')); const v = el('span', 'val'); v.style.color = S.color[l]; right.append(v);
+    S.loopVals[l] = v; ln.append(left, right); code.append(ln);
+  });
+  const body = el('div', 'ln body'); const bl = el('span');
+  bl.append(ind(S.order.length)); bl.append('out'); if (S.out.length) bl.append(idxList(S.out)); bl.append(' += ');
+  S.inputs.forEach((idx, o) => { if (o) bl.append(' * '); bl.append(NAMES[o]); bl.append(idxList(idx)); });
+  body.append(bl); code.append(body); S.bodyLine = body;
+
+  // sizes
+  const sz = $('sizes'); sz.textContent = '';
+  S.letters.forEach(l => {
+    const lab = el('label'); lab.append(letterSpan(l)); lab.append(' =');
+    const inp = el('input'); inp.type = 'number'; inp.min = 1; inp.max = MAX_SIZE; inp.value = S.sizes[l];
+    inp.addEventListener('change', () => {
+      const v = Math.max(1, Math.min(MAX_SIZE, Math.round(+inp.value || 1)));
+      try { const ns = parse(S.spec, { ...S.sizes, [l]: v }); setConfig(ns, false); }
+      catch (e) { $('err').textContent = e; inp.value = S.sizes[l]; }
+    });
+    sz.append(lab, inp);
+  });
+
+  const s = $('stats'); s.textContent = '';
+  const perDesc = S.summed.length
+    ? `; each output entry is a sum of ${perOut()} products.`
+    : (S.inputs.length === 1 ? '; each output entry copies a single element.' : '; each output entry is a single product.');
+  s.append(el('b', '', String(S.N)), ' multiply-adds = ',
+    ...S.order.flatMap((l, k) => [k ? ' × ' : '', letterSpan(l), '(' + S.sizes[l] + ')']),
+    perDesc);
+
+  $('scrub').max = S.N;
+  document.querySelectorAll('#presets button').forEach(bt => bt.classList.toggle('active', bt.dataset.spec === S.spec));
+  fit();
+}
+
+/* ---------- update for the current step ---------- */
+function clearPins() { if (S && S.viewers) S.viewers.forEach(v => v.pinned = null); }
+
+function render() {
+  const N = S.N, cur = t > 0 && t <= N ? assign(t - 1) : null, done = t >= N;
+  // partial sums
+  const sums = {}, cnt = {};
+  for (let s = 0; s < t; s++) { const a = assign(s); const k = keyOf(S.out, a); const v = termOf(a).reduce((p, x) => p * x, 1);
+    sums[k] = (sums[k] || 0) + v; cnt[k] = (cnt[k] || 0) + 1; }
+  const per = perOut(), curOut = cur ? keyOf(S.out, cur) : null;
+
+  // operand cells
+  const warm = S.inputs.map(() => new Set());
+  if (cur) {   // every entry that feeds the current output entry
+    const kept = {}; S.out.forEach(l => kept[l] = cur[l]);
+    coords(S.summed.map(l => S.sizes[l])).forEach(c => { const a = { ...kept }; S.summed.forEach((l, k) => a[l] = c[k]);
+      S.inputs.forEach((idx, o) => warm[o].add(keyOf(idx, a))); });
+  }
+  S.inputs.forEach((idx, o) => {
+    const hot = cur ? keyOf(idx, cur) : null;
+    for (const [k, c] of Object.entries(S.cells[o])) {
+      c.textContent = fmt(S.data[o][k]);
+      c.classList.toggle('hot', k === hot); c.classList.toggle('warm', k !== hot && warm[o].has(k));
+    }
+  });
+  // output cells
+  for (const [k, c] of Object.entries(S.outCells)) {
+    const n = cnt[k] || 0;
+    c.classList.toggle('empty', n === 0); c.classList.toggle('partial', n > 0 && n < per);
+    c.classList.toggle('hot', k === curOut);
+    c.textContent = n === 0 ? '·' : fmt(sums[k]);
+  }
+  // slice-focused 4D/5D tensors
+  S.viewers.forEach(v => {
+    const prefix = v.pinned || v.outerIdx.map(l => cur ? cur[l] : 0);
+    v.pills.forEach((btns, d) => {
+      btns.forEach((bt, val) => {
+        bt.classList.toggle('sel', val === prefix[d]);
+        bt.classList.toggle('pinned', !!v.pinned && val === prefix[d]);
+      });
+    });
+    const hot = cur ? keyOf(v.idx, cur) : null;
+    for (const [rc, cell] of Object.entries(v.cells2d)) {
+      const [r, c] = rc.split(',').map(Number);
+      const parts = [...prefix, r, c];
+      const key = parts.join(',');
+      if (!v.isOut) {
+        cell.textContent = fmt(S.data[v.oi][key]);
+        cell.classList.toggle('hot', key === hot);
+        cell.classList.toggle('warm', key !== hot && warm[v.oi].has(key));
+        cell.classList.toggle('diag-off', !diagOk(v.idx, parts));
+      } else {
+        const n = cnt[key] || 0;
+        cell.classList.toggle('empty', n === 0);
+        cell.classList.toggle('partial', n > 0 && n < per);
+        cell.classList.toggle('hot', key === curOut);
+        cell.textContent = n === 0 ? '·' : fmt(sums[key]);
+      }
+    }
+  });
+
+  // loop values
+  S.order.forEach(l => S.loopVals[l].textContent = cur ? `${l} = ${cur[l]}` : '');
+  S.bodyLine.classList.toggle('flash', !!cur);
+
+  // terms of the current output entry
+  const tm = $('terms'); tm.textContent = '';
+  if (cur) {
+    const lhs = el('span', 'lhs'); lhs.append('out'); if (S.out.length) { lhs.append('['); S.out.forEach((l, k) => { if (k) lhs.append(','); const s = letterSpan(l); s.textContent = cur[l]; lhs.append(s); }); lhs.append(']'); }
+    lhs.append(' ='); tm.append(lhs);
+    const kept = {}; S.out.forEach(l => kept[l] = cur[l]);
+    const combos = coords(S.summed.map(l => S.sizes[l]));
+    const curIdx = cnt[curOut] - 1;
+    let lo = 0, hi = combos.length; if (combos.length > 9) { lo = Math.max(0, Math.min(curIdx - 4, combos.length - 9)); hi = lo + 9; }
+    if (lo > 0) tm.append(el('span', 'eq', '… +'));
+    for (let q = lo; q < hi; q++) {
+      const a = { ...kept }; S.summed.forEach((l, k) => a[l] = combos[q][k]);
+      if (q > lo) tm.append(el('span', 'eq', '+'));
+      const vals = termOf(a);
+      tm.append(el('span', 't ' + (q < curIdx ? 'done' : q === curIdx ? 'cur' : 'todo'), vals.map(fmtP).join('·')));
+    }
+    if (hi < combos.length) tm.append(el('span', 'eq', '+ …'));
+    tm.append(el('span', 'eq', '='));
+    tm.append(el('span', 't ' + (cnt[curOut] === per ? 'cur' : 'done'), fmt(sums[curOut]) + (cnt[curOut] < per ? '  so far' : '')));
+  } else {
+    tm.append(el('span', 'dim', done ? 'done: every output entry is a finished sum.' : 'press play, or step through the loop one multiply-add at a time.'));
+  }
+
+  $('scrub').value = t;
+  $('readout').textContent = `step ${t} / ${N}`;
+  $('bPlay').textContent = playing ? '⏸ pause' : (t >= N ? '↺ replay' : '▶ play');
+  $('bBack').disabled = $('bStart').disabled = t === 0;
+  $('bFwd').disabled = $('bEnd').disabled = t >= N;
+}
+
+/* ---------- configuration changes ---------- */
+function setConfig(ns, fresh) {
+  const keepSeed = seed;
+  S = ns; t = 0; stop();
+  if (fresh) sliceMode = 'auto';
+  if (!fresh) seed = keepSeed;
+  makeData(); build(); render();
+  $('specIn').value = S.spec; $('specIn').classList.remove('bad'); $('err').textContent = '';
+}
+function loadPreset(p) { setConfig(parse(p.spec, p.sizes), true); }
+
+/* ---------- playback ---------- */
+function stop() { playing = false; }
+function play() { clearPins(); if (t >= S.N) t = 0; playing = true; last = performance.now(); acc = 0; requestAnimationFrame(tick); }
+function tick(now) {
+  if (!playing) { render(); return; }
+  acc += Math.min(200, now - last) / 1000 * SPEEDS[+$('speed').value]; last = now;
+  if (acc >= 1) { const n = Math.floor(acc); acc -= n; t = Math.min(S.N, t + n); render(); }
+  if (t >= S.N) { playing = false; render(); return; }
+  requestAnimationFrame(tick);
+}
+$('bPlay').onclick = () => { playing ? stop() : play(); render(); };
+$('bFwd').onclick = () => { stop(); clearPins(); t = Math.min(S.N, t + 1); render(); };
+$('bBack').onclick = () => { stop(); clearPins(); t = Math.max(0, t - 1); render(); };
+$('bStart').onclick = () => { stop(); clearPins(); t = 0; render(); };
+$('bEnd').onclick = () => { stop(); clearPins(); t = S.N; render(); };
+$('scrub').oninput = e => { stop(); clearPins(); t = +e.target.value; render(); };
+$('bShuffle').onclick = () => { makeData(); render(); };
+$('bSlices').onclick = () => { sliceMode = S.viewers.length ? 'all' : 'slice'; build(); render(); };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.key === 'ArrowRight') $('bFwd').click(); else if (e.key === 'ArrowLeft') $('bBack').click();
+  else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
+});
+
+/* ---------- spec input ---------- */
+let typing = 0;
+function applySpecInput() {
+  try { setConfig(parse($('specIn').value), true); }
+  catch (e) { $('specIn').classList.add('bad'); $('err').textContent = e; }
+}
+$('specIn').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(applySpecInput, 350); });
+$('specIn').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(typing); applySpecInput(); } });
+
+const pr = $('presets');
+PRESETS.forEach(p => { const b = el('button', '', p.name); b.dataset.spec = p.spec; b.title = p.spec; b.onclick = () => loadPreset(p); pr.append(b); });
+
+/* ---------- scale the whole figure to the frame, like the other figures ---------- */
+function fit() {
+  const st = $('stage'), f = $('fig');
+  const W = f.scrollWidth, H = f.scrollHeight;
+  const s = Math.min(1, innerWidth / W, innerHeight > 40 ? innerHeight / H : 1);
+  st.style.transform = `scale(${s})`; st.style.left = Math.max(0, (innerWidth - W * s) / 2) + 'px';
+}
+addEventListener('resize', fit);
+
+/* URL options, so that one file can be embedded many times in a post:
+     ?preset=matmul                  start on a preset (ids: dot, outer, matvec, matmul, transpose, rowsum, sumall, trace, diag, hadamard, bilinear, bmm, linear, gram, scores, attnout, mhscores, bhmhscores, gqa5d, linear-named, scores-named)
+     ?spec=ij,jk->ik&sizes=i:3,j:4   start on any subscripts (sizes optional)
+     ?presets=0                      hide the row of preset buttons
+     ?autoplay=0                     do not start playing when scrolled into view */
+const URLP = new URLSearchParams(location.search);
+if (URLP.get('presets') === '0') $('presets').style.display = 'none';
+let startOK = false;
+if (URLP.get('spec')) {
+  const sz = {}; (URLP.get('sizes') || '').split(',').forEach(kv => { const [k, v] = kv.split(':'); if (k && +v) sz[k.trim()] = +v; });
+  try { setConfig(parse(URLP.get('spec'), sz), true); startOK = true; } catch (e) { $('err').textContent = e; }
+}
+if (!startOK) loadPreset(PRESETS.find(p => p.id === URLP.get('preset')) || PRESETS.find(p => p.id === 'matmul'));
+if (URLP.get('autoplay') === '0') autoplayed = true;
+/* ?step=7 or ?step=end: open at a fixed step and do not autoplay (used for static screenshots) */
+if (URLP.get('step')) { const v = URLP.get('step'); t = v === 'end' ? S.N : Math.max(0, Math.min(S.N, Math.round(+v) || 0)); autoplayed = true; render(); }
+/* ?shot=1: opaque background, for screenshots and GIFs; window.__fig lets a script set the step */
+if (URLP.get('shot') === '1') document.documentElement.style.background = 'var(--bg)';
+window.__fig = { get N() { return S.N; }, set(s) { stop(); clearPins(); t = s; render(); } };
+/* begin playing the first time the figure scrolls into view */
+new IntersectionObserver(es => { if (!autoplayed && es[es.length - 1].intersectionRatio > 0.3) { autoplayed = true; play(); } },
+  { threshold: [0, 0.3, 0.6] }).observe($('fig'));
+})();
+</script>
+</body>
+</html>

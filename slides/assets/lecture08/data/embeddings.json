@@ -1,0 +1,876 @@
+{
+ "chars": {
+  "shape": [
+   88,
+   64
+  ],
+  "example": {
+   "char": "a",
+   "id": 49,
+   "first": [
+    -0.47,
+    1.39,
+    0.5,
+    1.7,
+    0.91,
+    3.47,
+    -2.68,
+    -1.09
+   ]
+  },
+  "neighbours": {
+   "a": [
+    {
+     "name": "A",
+     "cos": 0.288
+    },
+    {
+     "name": "œ",
+     "cos": 0.188
+    },
+    {
+     "name": "o",
+     "cos": 0.137
+    },
+    {
+     "name": "K",
+     "cos": 0.125
+    },
+    {
+     "name": "½",
+     "cos": 0.124
+    }
+   ],
+   "e": [
+    {
+     "name": ")",
+     "cos": 0.225
+    },
+    {
+     "name": "æ",
+     "cos": 0.182
+    },
+    {
+     "name": "A",
+     "cos": 0.161
+    },
+    {
+     "name": "c",
+     "cos": 0.16
+    },
+    {
+     "name": "0",
+     "cos": 0.125
+    }
+   ],
+   "A": [
+    {
+     "name": "9",
+     "cos": 0.334
+    },
+    {
+     "name": "a",
+     "cos": 0.288
+    },
+    {
+     "name": "z",
+     "cos": 0.206
+    },
+    {
+     "name": "s",
+     "cos": 0.201
+    },
+    {
+     "name": "e",
+     "cos": 0.161
+    }
+   ],
+   "T": [
+    {
+     "name": "O",
+     "cos": 0.31
+    },
+    {
+     "name": "j",
+     "cos": 0.262
+    },
+    {
+     "name": "S",
+     "cos": 0.254
+    },
+    {
+     "name": "(",
+     "cos": 0.219
+    },
+    {
+     "name": "&",
+     "cos": 0.213
+    }
+   ],
+   "1": [
+    {
+     "name": "E",
+     "cos": 0.326
+    },
+    {
+     "name": ":",
+     "cos": 0.264
+    },
+    {
+     "name": "7",
+     "cos": 0.257
+    },
+    {
+     "name": "’",
+     "cos": 0.207
+    },
+    {
+     "name": "5",
+     "cos": 0.203
+    }
+   ],
+   ".": [
+    {
+     "name": "?",
+     "cos": 0.387
+    },
+    {
+     "name": "6",
+     "cos": 0.291
+    },
+    {
+     "name": "“",
+     "cos": 0.252
+    },
+    {
+     "name": "2",
+     "cos": 0.25
+    },
+    {
+     "name": "‘",
+     "cos": 0.242
+    }
+   ],
+   "?": [
+    {
+     "name": ".",
+     "cos": 0.387
+    },
+    {
+     "name": "!",
+     "cos": 0.332
+    },
+    {
+     "name": "£",
+     "cos": 0.302
+    },
+    {
+     "name": "5",
+     "cos": 0.286
+    },
+    {
+     "name": ",",
+     "cos": 0.228
+    }
+   ],
+   "“": [
+    {
+     "name": "‘",
+     "cos": 0.353
+    },
+    {
+     "name": "Z",
+     "cos": 0.329
+    },
+    {
+     "name": ".",
+     "cos": 0.252
+    },
+    {
+     "name": "\n",
+     "cos": 0.238
+    },
+    {
+     "name": "I",
+     "cos": 0.217
+    }
+   ],
+   "h": [
+    {
+     "name": "â",
+     "cos": 0.208
+    },
+    {
+     "name": "(",
+     "cos": 0.202
+    },
+    {
+     "name": ";",
+     "cos": 0.195
+    },
+    {
+     "name": "n",
+     "cos": 0.186
+    },
+    {
+     "name": "y",
+     "cos": 0.183
+    }
+   ],
+   "x": [
+    {
+     "name": "p",
+     "cos": 0.247
+    },
+    {
+     "name": "”",
+     "cos": 0.191
+    },
+    {
+     "name": "n",
+     "cos": 0.166
+    },
+    {
+     "name": "S",
+     "cos": 0.163
+    },
+    {
+     "name": "K",
+     "cos": 0.158
+    }
+   ]
+  },
+  "pca": [
+   {
+    "char": "\n",
+    "x": -1.591,
+    "y": 0.459,
+    "kind": "space"
+   },
+   {
+    "char": " ",
+    "x": -2.92,
+    "y": 1.194,
+    "kind": "space"
+   },
+   {
+    "char": "!",
+    "x": 4.136,
+    "y": -2.843,
+    "kind": "punctuation"
+   },
+   {
+    "char": ",",
+    "x": 5.689,
+    "y": 3.817,
+    "kind": "punctuation"
+   },
+   {
+    "char": "-",
+    "x": -3.029,
+    "y": 3.243,
+    "kind": "punctuation"
+   },
+   {
+    "char": ".",
+    "x": 4.367,
+    "y": -1.176,
+    "kind": "punctuation"
+   },
+   {
+    "char": "0",
+    "x": 0.705,
+    "y": 1.241,
+    "kind": "digit"
+   },
+   {
+    "char": "1",
+    "x": 2.863,
+    "y": -1.031,
+    "kind": "digit"
+   },
+   {
+    "char": ":",
+    "x": 5.063,
+    "y": -0.696,
+    "kind": "punctuation"
+   },
+   {
+    "char": ";",
+    "x": 5.292,
+    "y": 5.821,
+    "kind": "punctuation"
+   },
+   {
+    "char": "?",
+    "x": 5.532,
+    "y": -4.428,
+    "kind": "punctuation"
+   },
+   {
+    "char": "A",
+    "x": -0.073,
+    "y": 1.316,
+    "kind": "upper"
+   },
+   {
+    "char": "B",
+    "x": -1.186,
+    "y": -3.501,
+    "kind": "upper"
+   },
+   {
+    "char": "C",
+    "x": -2.291,
+    "y": -1.938,
+    "kind": "upper"
+   },
+   {
+    "char": "D",
+    "x": 0.846,
+    "y": -2.509,
+    "kind": "upper"
+   },
+   {
+    "char": "E",
+    "x": 1.527,
+    "y": -2.616,
+    "kind": "upper"
+   },
+   {
+    "char": "F",
+    "x": -1.377,
+    "y": 3.207,
+    "kind": "upper"
+   },
+   {
+    "char": "G",
+    "x": -1.894,
+    "y": 3.948,
+    "kind": "upper"
+   },
+   {
+    "char": "H",
+    "x": 0.123,
+    "y": -0.588,
+    "kind": "upper"
+   },
+   {
+    "char": "I",
+    "x": 2.39,
+    "y": 0.46,
+    "kind": "upper"
+   },
+   {
+    "char": "J",
+    "x": -1.253,
+    "y": -0.01,
+    "kind": "upper"
+   },
+   {
+    "char": "K",
+    "x": 0.784,
+    "y": 1.324,
+    "kind": "upper"
+   },
+   {
+    "char": "L",
+    "x": -0.886,
+    "y": -0.769,
+    "kind": "upper"
+   },
+   {
+    "char": "M",
+    "x": 1.041,
+    "y": -1.395,
+    "kind": "upper"
+   },
+   {
+    "char": "N",
+    "x": -1.467,
+    "y": -0.966,
+    "kind": "upper"
+   },
+   {
+    "char": "O",
+    "x": 1.298,
+    "y": -2.05,
+    "kind": "upper"
+   },
+   {
+    "char": "P",
+    "x": -2.176,
+    "y": 3.346,
+    "kind": "upper"
+   },
+   {
+    "char": "R",
+    "x": -2.45,
+    "y": -0.511,
+    "kind": "upper"
+   },
+   {
+    "char": "S",
+    "x": -0.345,
+    "y": -2.413,
+    "kind": "upper"
+   },
+   {
+    "char": "T",
+    "x": -0.914,
+    "y": -1.812,
+    "kind": "upper"
+   },
+   {
+    "char": "V",
+    "x": -0.858,
+    "y": -0.764,
+    "kind": "upper"
+   },
+   {
+    "char": "W",
+    "x": -0.823,
+    "y": -1.39,
+    "kind": "upper"
+   },
+   {
+    "char": "Y",
+    "x": 0.742,
+    "y": 3.145,
+    "kind": "upper"
+   },
+   {
+    "char": "_",
+    "x": 0.437,
+    "y": 1.657,
+    "kind": "punctuation"
+   },
+   {
+    "char": "a",
+    "x": -0.467,
+    "y": 1.539,
+    "kind": "lower vowel"
+   },
+   {
+    "char": "b",
+    "x": -2.754,
+    "y": -0.612,
+    "kind": "lower"
+   },
+   {
+    "char": "c",
+    "x": -2.063,
+    "y": 0.775,
+    "kind": "lower"
+   },
+   {
+    "char": "d",
+    "x": -1.875,
+    "y": 0.64,
+    "kind": "lower"
+   },
+   {
+    "char": "e",
+    "x": -0.588,
+    "y": 1.737,
+    "kind": "lower vowel"
+   },
+   {
+    "char": "f",
+    "x": -1.004,
+    "y": -0.291,
+    "kind": "lower"
+   },
+   {
+    "char": "g",
+    "x": -2.33,
+    "y": 3.162,
+    "kind": "lower"
+   },
+   {
+    "char": "h",
+    "x": 0.192,
+    "y": 0.764,
+    "kind": "lower"
+   },
+   {
+    "char": "i",
+    "x": -0.204,
+    "y": 1.205,
+    "kind": "lower vowel"
+   },
+   {
+    "char": "j",
+    "x": -3.698,
+    "y": -3.028,
+    "kind": "lower"
+   },
+   {
+    "char": "k",
+    "x": -1.379,
+    "y": 0.768,
+    "kind": "lower"
+   },
+   {
+    "char": "l",
+    "x": -1.893,
+    "y": -1.415,
+    "kind": "lower"
+   },
+   {
+    "char": "m",
+    "x": -0.834,
+    "y": -1.307,
+    "kind": "lower"
+   },
+   {
+    "char": "n",
+    "x": -0.022,
+    "y": -0.552,
+    "kind": "lower"
+   },
+   {
+    "char": "o",
+    "x": 0.371,
+    "y": -0.426,
+    "kind": "lower vowel"
+   },
+   {
+    "char": "p",
+    "x": -1.777,
+    "y": 0.306,
+    "kind": "lower"
+   },
+   {
+    "char": "q",
+    "x": -4.397,
+    "y": -0.874,
+    "kind": "lower"
+   },
+   {
+    "char": "r",
+    "x": -2.989,
+    "y": 0.816,
+    "kind": "lower"
+   },
+   {
+    "char": "s",
+    "x": -1.105,
+    "y": -2.267,
+    "kind": "lower"
+   },
+   {
+    "char": "t",
+    "x": -0.72,
+    "y": 1.177,
+    "kind": "lower"
+   },
+   {
+    "char": "u",
+    "x": -1.564,
+    "y": 2.384,
+    "kind": "lower vowel"
+   },
+   {
+    "char": "v",
+    "x": -5.143,
+    "y": -1.753,
+    "kind": "lower"
+   },
+   {
+    "char": "w",
+    "x": -0.026,
+    "y": 1.293,
+    "kind": "lower"
+   },
+   {
+    "char": "x",
+    "x": -0.491,
+    "y": 0.309,
+    "kind": "lower"
+   },
+   {
+    "char": "y",
+    "x": -0.02,
+    "y": 1.923,
+    "kind": "lower"
+   },
+   {
+    "char": "z",
+    "x": -2.833,
+    "y": -3.384,
+    "kind": "lower"
+   },
+   {
+    "char": "—",
+    "x": 0.409,
+    "y": 1.624,
+    "kind": "punctuation"
+   },
+   {
+    "char": "‘",
+    "x": -1.559,
+    "y": 1.168,
+    "kind": "punctuation"
+   },
+   {
+    "char": "’",
+    "x": 1.587,
+    "y": 1.502,
+    "kind": "punctuation"
+   },
+   {
+    "char": "“",
+    "x": -0.027,
+    "y": -1.921,
+    "kind": "punctuation"
+   },
+   {
+    "char": "”",
+    "x": 2.488,
+    "y": -1.608,
+    "kind": "punctuation"
+   }
+  ]
+ },
+ "gpt2": {
+  "shape": [
+   50257,
+   768
+  ],
+  "neighbours": {
+   " Holmes": [
+    {
+     "name": "Hol",
+     "cos": 0.581
+    },
+    {
+     "name": " Sherlock",
+     "cos": 0.542
+    },
+    {
+     "name": " Watson",
+     "cos": 0.508
+    },
+    {
+     "name": " Doyle",
+     "cos": 0.497
+    },
+    {
+     "name": " Potter",
+     "cos": 0.469
+    }
+   ],
+   " Monday": [
+    {
+     "name": " Tuesday",
+     "cos": 0.89
+    },
+    {
+     "name": " Thursday",
+     "cos": 0.845
+    },
+    {
+     "name": " Wednesday",
+     "cos": 0.844
+    },
+    {
+     "name": " Friday",
+     "cos": 0.821
+    },
+    {
+     "name": " Sunday",
+     "cos": 0.806
+    }
+   ],
+   " Warsaw": [
+    {
+     "name": " Poland",
+     "cos": 0.678
+    },
+    {
+     "name": " Polish",
+     "cos": 0.611
+    },
+    {
+     "name": " Prague",
+     "cos": 0.604
+    },
+    {
+     "name": " Kiev",
+     "cos": 0.58
+    },
+    {
+     "name": " Budapest",
+     "cos": 0.57
+    }
+   ],
+   " red": [
+    {
+     "name": " blue",
+     "cos": 0.64
+    },
+    {
+     "name": " yellow",
+     "cos": 0.636
+    },
+    {
+     "name": " green",
+     "cos": 0.595
+    },
+    {
+     "name": " purple",
+     "cos": 0.588
+    },
+    {
+     "name": " white",
+     "cos": 0.557
+    }
+   ],
+   " three": [
+    {
+     "name": " four",
+     "cos": 0.894
+    },
+    {
+     "name": " two",
+     "cos": 0.854
+    },
+    {
+     "name": " five",
+     "cos": 0.854
+    },
+    {
+     "name": " six",
+     "cos": 0.799
+    },
+    {
+     "name": " seven",
+     "cos": 0.778
+    }
+   ],
+   " dog": [
+    {
+     "name": " dogs",
+     "cos": 0.796
+    },
+    {
+     "name": " canine",
+     "cos": 0.652
+    },
+    {
+     "name": " Dogs",
+     "cos": 0.635
+    },
+    {
+     "name": " puppy",
+     "cos": 0.621
+    },
+    {
+     "name": " pet",
+     "cos": 0.551
+    }
+   ],
+   " doctor": [
+    {
+     "name": " doctors",
+     "cos": 0.78
+    },
+    {
+     "name": " physician",
+     "cos": 0.771
+    },
+    {
+     "name": " physicians",
+     "cos": 0.664
+    },
+    {
+     "name": " surgeon",
+     "cos": 0.639
+    },
+    {
+     "name": " psychiatrist",
+     "cos": 0.628
+    }
+   ],
+   " quickly": [
+    {
+     "name": " swiftly",
+     "cos": 0.797
+    },
+    {
+     "name": " rapidly",
+     "cos": 0.756
+    },
+    {
+     "name": " slowly",
+     "cos": 0.654
+    },
+    {
+     "name": " promptly",
+     "cos": 0.631
+    },
+    {
+     "name": " instantly",
+     "cos": 0.631
+    }
+   ],
+   " happy": [
+    {
+     "name": " happier",
+     "cos": 0.674
+    },
+    {
+     "name": " unhappy",
+     "cos": 0.663
+    },
+    {
+     "name": " pleased",
+     "cos": 0.628
+    },
+    {
+     "name": " glad",
+     "cos": 0.624
+    },
+    {
+     "name": " thrilled",
+     "cos": 0.622
+    }
+   ],
+   " king": [
+    {
+     "name": " kings",
+     "cos": 0.733
+    },
+    {
+     "name": " queen",
+     "cos": 0.657
+    },
+    {
+     "name": " prince",
+     "cos": 0.59
+    },
+    {
+     "name": " monarch",
+     "cos": 0.581
+    },
+    {
+     "name": " emperor",
+     "cos": 0.557
+    }
+   ]
+  },
+  "example": {
+   "token": " Holmes",
+   "id": 17628,
+   "first": [
+    0.021,
+    0.066,
+    0.311,
+    -0.052,
+    0.029,
+    -0.181
+   ]
+  }
+ }
+}

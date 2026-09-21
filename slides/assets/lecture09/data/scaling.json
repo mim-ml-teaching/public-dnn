@@ -1,0 +1,743 @@
+{
+ "books": {
+  "834": "The Memoirs of Sherlock Holmes",
+  "108": "The Return of Sherlock Holmes",
+  "2097": "The Sign of the Four",
+  "244": "A Study in Scarlet",
+  "2852": "The Hound of the Baskervilles",
+  "3289": "The Valley of Fear",
+  "2350": "His Last Bow",
+  "69700": "The Case-Book of Sherlock Holmes",
+  "139": "The Lost World",
+  "126": "The Poison Belt",
+  "903": "The White Company",
+  "2845": "Sir Nigel",
+  "5260": "A Duet",
+  "294": "The Captain of the Pole-Star and Other Tales",
+  "537": "Tales of Terror and Mystery",
+  "355": "The Parasite"
+ },
+ "steps": 4000,
+ "chart": {
+  "params_m": [
+   0.36,
+   0.83,
+   1.84,
+   4.82
+  ],
+  "book_val": [
+   1.916398550980656,
+   1.890805124775158,
+   1.8917656478802267,
+   2.002890001960769
+  ],
+  "book_train": [
+   1.6739594235735789,
+   1.5299213737362136,
+   1.3856139990675973,
+   1.0977931216467474
+  ],
+  "doyle_val": [
+   1.8496551798685155,
+   1.7380890023579063,
+   1.6811338518369716,
+   1.6216421291984615
+  ],
+  "doyle_train": [
+   1.8775965132235926,
+   1.7463548325236746,
+   1.6650080705614714,
+   1.5736802954564448
+  ]
+ },
+ "runs": [
+  {
+   "name": "book-365k",
+   "data": "book",
+   "size": "365k",
+   "d": 96,
+   "layers": 3,
+   "heads": 4,
+   "params": 364984,
+   "dropout": 0.1,
+   "lr": 0.003,
+   "train_chars": 505488,
+   "val_bpc": 1.916398550980656,
+   "train_bpc": 1.6739594235735789,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.4971468256831155
+    },
+    {
+     "step": 250,
+     "val_bpc": 3.32903893570074
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.5230852380949034
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.300679853738882
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.189810205964267
+    },
+    {
+     "step": 1250,
+     "val_bpc": 2.1138382458068286
+    },
+    {
+     "step": 1500,
+     "val_bpc": 2.0644351974505812
+    },
+    {
+     "step": 1750,
+     "val_bpc": 2.0269237175055923
+    },
+    {
+     "step": 2000,
+     "val_bpc": 2.001789656960549
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.977586538504626
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.9661044607850724
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.9408935239950933
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.9328818841873001
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.9234020284890914
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.9179223172673003
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.9160268964721414
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.91527516030522
+    }
+   ],
+   "seconds": 1282.501267194748,
+   "sample": "Holmes, there is\na server field.”\n\n“And his receive here. He came difficult.”\n\n“Then, for he must take his top-windows.”\n\n“I am afraid that it was a very little floor a good bleech as he said\nnot with when the foresing-room with the son sceness.\n\n“Oh, retainly there were are at the other,” said he, “that "
+  },
+  {
+   "name": "book-0.83M",
+   "data": "book",
+   "size": "0.83M",
+   "d": 128,
+   "layers": 4,
+   "heads": 4,
+   "params": 832344,
+   "dropout": 0.15,
+   "lr": 0.003,
+   "train_chars": 505488,
+   "val_bpc": 1.890805124775158,
+   "train_bpc": 1.5299213737362136,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.4995394483219195
+    },
+    {
+     "step": 250,
+     "val_bpc": 3.1753552388897344
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.4723083923235643
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.242077969335936
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.133427241722753
+    },
+    {
+     "step": 1250,
+     "val_bpc": 2.0536463817966557
+    },
+    {
+     "step": 1500,
+     "val_bpc": 2.0091955738720033
+    },
+    {
+     "step": 1750,
+     "val_bpc": 1.9663638106225734
+    },
+    {
+     "step": 2000,
+     "val_bpc": 1.9425302828833546
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.922059875881758
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.9126689352140451
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.896701893925291
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.8907531860145974
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.8881283867971292
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.8820346975117581
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.8800617125410601
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.879714651551619
+    }
+   ],
+   "seconds": 2081.01367688179,
+   "sample": "Holmes, and we sat seemed to me to say that I can him be found\nhim if I could not long understand that he had not had listened to the\nlarger.\nI see that he utterly scould hear this assistant for him with his head\nexcounds which he placed into the hands. One of the baboon and hurried\nbox. “I fear the trace"
+  },
+  {
+   "name": "book-1.84M",
+   "data": "book",
+   "size": "1.84M",
+   "d": 192,
+   "layers": 4,
+   "heads": 4,
+   "params": 1838296,
+   "dropout": 0.2,
+   "lr": 0.003,
+   "train_chars": 505488,
+   "val_bpc": 1.8917656478802267,
+   "train_bpc": 1.3856139990675973,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.506555652546519
+    },
+    {
+     "step": 250,
+     "val_bpc": 2.929714826419497
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.3777805360339332
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.1790814122554925
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.078908569416592
+    },
+    {
+     "step": 1250,
+     "val_bpc": 2.0121987349213697
+    },
+    {
+     "step": 1500,
+     "val_bpc": 1.9637895743044589
+    },
+    {
+     "step": 1750,
+     "val_bpc": 1.932117421304215
+    },
+    {
+     "step": 2000,
+     "val_bpc": 1.9106596619040148
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.9047241966574378
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.8950061449877837
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.8954152917141864
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.8886095942542434
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.8876992900832266
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.8841665944518535
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.8815765357298597
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.8826361208418254
+    }
+   ],
+   "seconds": 2246.4372069835663,
+   "sample": "Holmes, and we saw with the larger street.\n\n“Hum! His before came down into the lady, and his room, I was the pointing\nstone of the wall, and he would go to the house about his interest.\n\n“Very good hung,” said he.\n\n“Yes, I will draw him a pen. And now, then, my dear father’s morning that\ncould have the s"
+  },
+  {
+   "name": "book-4.8M",
+   "data": "book",
+   "size": "4.8M",
+   "d": 256,
+   "layers": 6,
+   "heads": 8,
+   "params": 4816984,
+   "dropout": 0.25,
+   "lr": 0.0015,
+   "train_chars": 505488,
+   "val_bpc": 2.002890001960769,
+   "train_bpc": 1.0977931216467474,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.470219158072224
+    },
+    {
+     "step": 250,
+     "val_bpc": 3.0847375801501205
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.4055485108769408
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.1383848136165247
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.0221788881509384
+    },
+    {
+     "step": 1250,
+     "val_bpc": 1.9625026281280524
+    },
+    {
+     "step": 1500,
+     "val_bpc": 1.9466853837282
+    },
+    {
+     "step": 1750,
+     "val_bpc": 1.9186224586389629
+    },
+    {
+     "step": 2000,
+     "val_bpc": 1.9105538925737342
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.9201477727694651
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.9344343715766388
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.9659974875762356
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.9764378663795132
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.9904979640355005
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.9971089771346668
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.9998459090404976
+    },
+    {
+     "step": 4000,
+     "val_bpc": 2.000196237700305
+    }
+   ],
+   "seconds": 7833.401180505753,
+   "sample": "Holmes, the metallic shortly after made him a cab to satisfy\nme in a household and and unforeseen made him to him and proprietor\nof his arm. He would not love to do with the matter, I have no doubt, for I\nhad certainly been with the foot country in the morning paper of London. The\nstrange came round to hi"
+  },
+  {
+   "name": "doyle-365k",
+   "data": "doyle",
+   "size": "365k",
+   "d": 96,
+   "layers": 3,
+   "heads": 4,
+   "params": 364984,
+   "dropout": 0.05,
+   "lr": 0.003,
+   "train_chars": 7107993,
+   "val_bpc": 1.8496551798685155,
+   "train_bpc": 1.8775965132235926,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.4971468256831155
+    },
+    {
+     "step": 250,
+     "val_bpc": 3.265748632252623
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.5820878420743596
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.3624235172077896
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.235925633966621
+    },
+    {
+     "step": 1250,
+     "val_bpc": 2.1505587775404993
+    },
+    {
+     "step": 1500,
+     "val_bpc": 2.0891148798320454
+    },
+    {
+     "step": 1750,
+     "val_bpc": 2.046510477647056
+    },
+    {
+     "step": 2000,
+     "val_bpc": 2.018373256052646
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.9786215300975185
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.9526492261121697
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.9273588333374918
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.9136349617639414
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.9000882323207797
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.889616552675045
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.8860044010589736
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.885296864433324
+    }
+   ],
+   "seconds": 1210.5613086223602,
+   "sample": "Holmes, the means men had been cawling down at the instant of\nthe difficultry, and a pausration of a surprise and his life us her\nto see throw when the card to chance the house in his half-pocket with\nwhen the fire was become had ruined in answer.\n\n“I remarked the bare,” said Aylward.\n“That is she, it see"
+  },
+  {
+   "name": "doyle-0.83M",
+   "data": "doyle",
+   "size": "0.83M",
+   "d": 128,
+   "layers": 4,
+   "heads": 4,
+   "params": 832344,
+   "dropout": 0.05,
+   "lr": 0.003,
+   "train_chars": 7107993,
+   "val_bpc": 1.7380890023579063,
+   "train_bpc": 1.7463548325236746,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.4995394483219195
+    },
+    {
+     "step": 250,
+     "val_bpc": 2.977531850769487
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.4489258030949075
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.2584508896807263
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.1253813773674386
+    },
+    {
+     "step": 1250,
+     "val_bpc": 2.0473134646439344
+    },
+    {
+     "step": 1500,
+     "val_bpc": 1.9811699690180036
+    },
+    {
+     "step": 1750,
+     "val_bpc": 1.935668691061881
+    },
+    {
+     "step": 2000,
+     "val_bpc": 1.9012848876054833
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.864093639356401
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.8422004198842161
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.8183414387126695
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.8043140177603463
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.7873321068488508
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.7763138663386742
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.7714617198098817
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.7705435044369253
+    }
+   ],
+   "seconds": 1189.0006177425385,
+   "sample": "Holmes, the men familiarly used away down.\n\nIt was in a climb of confirm through the passage of the front of the\nAndreas. Then kindly I addressed my heart duty made conscious death as\nhe stepped, with white breakfast down the house of a lamp, which coursed up its\ncome of a loathing of laugh fair many face"
+  },
+  {
+   "name": "doyle-1.84M",
+   "data": "doyle",
+   "size": "1.84M",
+   "d": 192,
+   "layers": 4,
+   "heads": 4,
+   "params": 1838296,
+   "dropout": 0.05,
+   "lr": 0.003,
+   "train_chars": 7107993,
+   "val_bpc": 1.6811338518369716,
+   "train_bpc": 1.6650080705614714,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.506555652546519
+    },
+    {
+     "step": 250,
+     "val_bpc": 2.7838217717099254
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.329957320308512
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.155035485942458
+    },
+    {
+     "step": 1000,
+     "val_bpc": 2.0269815036762826
+    },
+    {
+     "step": 1250,
+     "val_bpc": 1.9683993972781857
+    },
+    {
+     "step": 1500,
+     "val_bpc": 1.9084892408501262
+    },
+    {
+     "step": 1750,
+     "val_bpc": 1.8765008117549455
+    },
+    {
+     "step": 2000,
+     "val_bpc": 1.831732867822102
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.806787644227706
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.7752420704584972
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.7509975041837162
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.7356759137836502
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.7211937707024456
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.7122025177153382
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.7060658327672513
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.7046301215978485
+    }
+   ],
+   "seconds": 3460.0093171596527,
+   "sample": "Holmes, and we are set down the sword of quiet and insistent\ncleared his own straight as we had rolled his throne and like a sheet\nof the army-work of the duties described.  When the man stepped, with waves\nits owner dark fled and also friends.\n\nOnly the gentleman began to be a big of some ready man to co"
+  },
+  {
+   "name": "doyle-4.8M",
+   "data": "doyle",
+   "size": "4.8M",
+   "d": 256,
+   "layers": 6,
+   "heads": 8,
+   "params": 4816984,
+   "dropout": 0.05,
+   "lr": 0.0015,
+   "train_chars": 7107993,
+   "val_bpc": 1.6216421291984615,
+   "train_bpc": 1.5736802954564448,
+   "curve": [
+    {
+     "step": 0,
+     "val_bpc": 6.470219158072224
+    },
+    {
+     "step": 250,
+     "val_bpc": 2.812763872110373
+    },
+    {
+     "step": 500,
+     "val_bpc": 2.2988938139096717
+    },
+    {
+     "step": 750,
+     "val_bpc": 2.0814052415591675
+    },
+    {
+     "step": 1000,
+     "val_bpc": 1.9656320244431522
+    },
+    {
+     "step": 1250,
+     "val_bpc": 1.8969567722138698
+    },
+    {
+     "step": 1500,
+     "val_bpc": 1.8365471781677047
+    },
+    {
+     "step": 1750,
+     "val_bpc": 1.791404828003933
+    },
+    {
+     "step": 2000,
+     "val_bpc": 1.7630350858655568
+    },
+    {
+     "step": 2250,
+     "val_bpc": 1.7336434228157536
+    },
+    {
+     "step": 2500,
+     "val_bpc": 1.7065042165443007
+    },
+    {
+     "step": 2750,
+     "val_bpc": 1.6818529113002292
+    },
+    {
+     "step": 3000,
+     "val_bpc": 1.6637971407167462
+    },
+    {
+     "step": 3250,
+     "val_bpc": 1.651147472780485
+    },
+    {
+     "step": 3500,
+     "val_bpc": 1.6406632384012374
+    },
+    {
+     "step": 3750,
+     "val_bpc": 1.6346323227834312
+    },
+    {
+     "step": 4000,
+     "val_bpc": 1.6339646861327817
+    }
+   ],
+   "seconds": 7442.834222316742,
+   "sample": "Holmes, and he said that he should not\n      much his because he was hopeless, and also to the troth of her\n      housekeeper. He took a barrel on a very little flower, and he\n      shone out over it in a steel of condition with the soldier. In\n      the next monk began to be a dissolved to find me, the s"
+  }
+ ]
+}
