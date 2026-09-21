@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecture 8: Sequences and recurrence</title>
+  <link rel="stylesheet" href="../../vendor/reveal/reset.css">
+  <link rel="stylesheet" href="../../vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="../../vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="../../shared/deck.css">
+  <script src="../../vendor/katex/katex.min.js"></script>
+  <script src="../../vendor/katex/contrib/auto-render.min.js"></script>
+  <style>
+    .cap { font-size: 0.64em; color: var(--fg-dim); margin-top: 0.25em; line-height: 1.3; }
+    pre.code { font-family: var(--mono); font-size: 0.56em; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.6em 0.9em; margin: 0.4em 0; line-height: 1.45; white-space: pre; color: var(--fg); box-shadow: none; width: auto; }
+    pre.code .c { color: var(--fg-dim); }
+    .sample { font-family: var(--mono); font-size: 0.56em; line-height: 1.4; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.45em 0.7em; white-space: pre-wrap; color: var(--fg); }
+    .sample-label { font-size: 0.62em; color: var(--fg-dim); margin: 0.35em 0 0.15em; }
+    .reveal .widget { font-size: 0.78em; }
+    .reveal table { font-size: 0.8em; }
+    .tbl td.num, .tbl th.num { text-align: right; font-family: var(--mono); }
+    .tbl th.num { font-family: var(--sans); }
+    .pairs { font-family: var(--mono); font-size: 0.7em; line-height: 1.6; }
+    .pairs .ctx { color: var(--fg); }
+    .pairs .tgt { color: var(--green); font-weight: 700; }
+    .fwd { border-left: 4px solid var(--purple); padding: 0.2em 0.8em; background: var(--bg-2); margin-top: 0.6em; font-size: 0.82em; }
+    .fwd::before { content: "Lecture 13 (reasoning models)  "; font-weight: 600; color: var(--purple); }
+  </style>
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ -->
+<section class="title-slide">
+  <h1>Lecture 8<br>Sequences and recurrence</h1>
+  <p class="subtitle">language models, from counting to recurrent networks</p>
+  <p class="subtitle">Deep Neural Networks · University of Warsaw · 2026/27</p>
+  <p class="small interactive-only" style="margin-top:1.5em"><a href="../../pdf/08-sequences.pdf">PDF version</a> (light, for printing)</p>
+</section>
+
+<section>
+  <h2>Today in one sentence</h2>
+  <div class="box key" style="font-size:1.0em; margin-top:0.6em; padding:0.6em 1.1em">
+    A network that <b>reads and writes text</b>, one symbol at a time, by predicting <b>what comes next</b>.
+  </div>
+  <div class="sample-label">Written by our recurrent network (358k parameters, one book, 8 minutes on a laptop CPU), starting from “:</div>
+  <div class="sample" style="font-size:0.6em">“I have been concenties that the room with a corner of the case of the man says that he had a common manner in the cellar stood out of the door of the stone for me to his grave that I had remember it is all about the paper of a little matter, but when I had come to the police and sent it is to the streets that I must see that I</div>
+  <div class="cols c-3" style="margin-top:0.6em; font-size:0.9em">
+    <div class="box"><h3>1 · language modelling</h3><p class="small" style="font-size:0.88em">the task, tokens, counting, a first neural model</p></div>
+    <div class="box"><h3>2 · recurrent networks</h3><p class="small" style="font-size:0.88em">one cell applied at every step; training; vanishing gradients; LSTM</p></div>
+    <div class="box"><h3>3 · generating, and the limits</h3><p class="small" style="font-size:0.88em">sampling, temperature, beam search; one vector is not enough</p></div>
+  </div>
+  <p class="credit">Training text: A. Conan Doyle, <i>The Adventures of Sherlock Holmes</i> (1892), Project Gutenberg, public domain.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 1</div>
+  <h1>Language modelling</h1>
+</section>
+
+<section>
+  <h2>Labels for free: predict the next symbol</h2>
+  <p class="credit">Text: Wikipedia, “University of Warsaw”, CC BY-SA 4.0.</p>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.4em">
+    <div>
+      <ul style="font-size:0.88em">
+        <li>supervised learning needs labels, and labels are expensive (lecture 7: a polygon around every object)</li>
+        <li>text is everywhere, without labels</li>
+        <li>hide a part of the text and ask the network to <b>predict it</b>: the text itself is the label</li>
+        <li><b>self-supervised</b> learning; two common versions:
+          <ul>
+            <li>the <b>next</b> symbol, from everything before it (GPT, today)</li>
+            <li>a <b>masked</b> symbol, from both sides (BERT)</li>
+          </ul></li>
+      </ul>
+    </div>
+    <div>
+      <p class="small">one sentence = many training examples (characters):</p>
+      <div class="sample" style="font-size:0.62em; margin-bottom:0.4em">The University of Warsaw is a public research university in Warsaw, Poland.</div>
+      <div class="pairs box">
+        <div><span class="ctx">T</span> → <span class="tgt">h</span></div>
+        <div><span class="ctx">Th</span> → <span class="tgt">e</span></div>
+        <div><span class="ctx">The</span> → <span class="tgt">␣</span></div>
+        <div><span class="ctx">The␣</span> → <span class="tgt">U</span></div>
+        <div><span class="ctx">The␣U</span> → <span class="tgt">n</span></div>
+        <div class="dim">…</div>
+        <div><span class="ctx">The␣University␣of␣Warsaw␣is␣a␣public␣</span> → <span class="tgt">r</span></div>
+        <div class="dim">… 74 examples from one sentence</div>
+      </div>
+      <p class="small">the first sentence of the English Wikipedia article “University of Warsaw” (names in other languages omitted)</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>A language model is a probability distribution over texts</h2>
+  <div class="cols" style="grid-template-columns: 0.95fr 1.05fr; gap:1.2em">
+    <div style="font-size:0.86em">
+      <p>Chain rule of probability, for a text $x_1, x_2, \dots, x_T$:</p>
+      $$P(x_1, \dots, x_T) = \prod_{t=1}^{T} P(x_t \mid x_1, \dots, x_{t-1})$$
+      <ul>
+        <li>the model outputs a <b>distribution over the next symbol</b>, given the prefix: softmax over the vocabulary</li>
+        <li>loss: cross-entropy with the true next symbol, averaged over positions
+          $$L = -\frac{1}{T}\sum_t \log_2 p_\theta(x_t \mid x_{&lt;t})$$</li>
+        <li>in <b>bits per character</b>: 1 bit = as uncertain as a fair coin; uniform over our 88 characters = $\log_2 88 = 6.46$</li>
+      </ul>
+    </div>
+    <div data-widget="nextchar" data-config='{"prefix":"To Sherlock Holm","bars":8,"width":640,"textWidth":0,"controls":[],"editable":true}'></div>
+  </div>
+</section>
+
+<section>
+  <h2>What is a symbol? Tokens</h2>
+  <div class="cols c-3" style="font-size:0.84em">
+    <div class="box"><h3>characters</h3><p>small vocabulary (88 in our book), no unknown words; but long sequences, and the model must learn spelling</p></div>
+    <div class="box"><h3>words</h3><p>short sequences; but a huge vocabulary, and new words (names, typos, “Holmes’s”) are unknown</p></div>
+    <div class="box key"><h3>subwords</h3><p>in between: frequent words are one token, rare words are split into pieces; a vocabulary of 50k–200k. Used by all large language models</p></div>
+  </div>
+  <div style="margin-top:0.5em; font-size:0.84em">
+    <p class="small" style="margin-bottom:0.1em">characters (75 tokens)</p>
+    <div class="sample" style="font-size:0.85em">T|h|e|␣|U|n|i|v|e|r|s|i|t|y|␣|o|f|␣|W|a|r|s|a|w|␣|i|s|␣|a|␣|p|u|b|l|i|c|…</div>
+    <p class="small" style="margin:0.4em 0 0.1em">words (14 tokens)</p>
+    <div class="sample" style="font-size:0.85em; overflow-wrap:anywhere">The|University|of|Warsaw|is|a|public|research|university|in|Warsaw|,|Poland|.</div>
+    <p style="margin-top:0.6em">Which pieces? Learned from data: <b>byte-pair encoding</b> (BPE; Gage 1994 for compression, Sennrich et al. 2016 for translation, GPT-2 2019 on bytes).</p>
+  </div>
+</section>
+
+<section>
+  <h2>Byte-pair encoding, step by step</h2>
+  <div class="cols" style="grid-template-columns: 0.33fr 1fr; gap:1em">
+    <div style="font-size:0.78em">
+      <ol style="margin-left:1em">
+        <li>split the text into words, count them</li>
+        <li>start: every word = a sequence of characters</li>
+        <li>count adjacent pairs of tokens (weighted by word counts)</li>
+        <li><b>merge the most frequent pair</b> into a new token</li>
+        <li>repeat 3–4 until the vocabulary has the size we want</li>
+      </ol>
+      <p class="small" style="margin-top:0.8em">To tokenize new text: split into words, apply the learned merges <b>in the same order</b>.</p>
+    </div>
+    <div data-widget="bpe" data-config='{"step":2,"width":860}'></div>
+  </div>
+  <p class="credit">Counts: how often each word occurs in our book as a separate lowercase word (<code>experiments/bpe_sherlock.py</code>).</p>
+</section>
+
+<section>
+  <h2>BPE trained on our book</h2>
+  <div class="cols" style="grid-template-columns: 0.4fr 0.6fr; gap:2em; align-items:start">
+    <table class="tbl">
+      <tr><th class="num">merges</th><th class="num">vocabulary</th><th class="num">characters per token</th></tr>
+      <tr><td class="num">0</td><td class="num">87</td><td class="num">1.0</td></tr>
+      <tr><td class="num">500</td><td class="num">587</td><td class="num">2.4</td></tr>
+      <tr><td class="num">2,000</td><td class="num">2,087</td><td class="num">3.2</td></tr>
+      <tr><td class="num">8,000</td><td class="num">8,087</td><td class="num">3.7</td></tr>
+    </table>
+    <ul style="font-size:0.85em; margin-top:0">
+      <li>more merges: a larger vocabulary, shorter sequences</li>
+      <li>frequent words become one token first: “␣Holmes” after 500 merges, “␣Sherlock” later</li>
+      <li>“Warsaw” never occurs in the book: still <b>two pieces</b> after 8,000 merges</li>
+    </ul>
+  </div>
+  <div style="margin-top:0.8em">
+    <div data-widget="tokens" data-config='{"src":"../../assets/lecture08/data/bpe.json","path":"as_tokens","examples":["holmes"],"showText":true,"tokenizers":["587","8087"],"names":{"587":"500 merges","8087":"8,000 merges"},"width":1180,"size":1,"stack":true}'></div>
+    <div data-widget="tokens" data-config='{"src":"../../assets/lecture08/data/bpe.json","path":"as_tokens","examples":["warsaw"],"showText":true,"tokenizers":["8087"],"names":{"8087":"8,000 merges"},"width":1180,"size":1,"stack":true}'></div>
+  </div>
+  <p class="credit">Our run: <code>experiments/bpe_sherlock.py</code>, BPE written from scratch (60 lines), trained on 90% of the book; characters per token measured on the other 10%.</p>
+</section>
+
+<section>
+  <h2>Real tokenizers: English and Polish</h2>
+  <div data-widget="tokens" data-config='{"examples":["pl"],"showText":true,"width":1180,"size":1,"stack":true}'></div>
+  <div class="cols" style="grid-template-columns: 0.55fr 0.45fr; gap:2em; margin-top:1em; align-items:start">
+    <table class="tbl">
+      <tr><th>tokens</th><th class="num">GPT-2 (2019)</th><th class="num">gpt-oss (2025)</th></tr>
+      <tr><td>English sentence</td><td class="num">17</td><td class="num">17</td></tr>
+      <tr><td>Polish, same meaning</td><td class="num" style="color:var(--accent); font-weight:700">30</td><td class="num">19</td></tr>
+      <tr><td>vocabulary</td><td class="num">50k</td><td class="num">200k</td></tr>
+    </table>
+    <ul style="font-size:0.85em; margin-top:0">
+      <li>GPT-2 learned its merges mostly on English text</li>
+      <li>price, speed and context length are all counted in tokens</li>
+      <li><span style="color:var(--red)">▯</span> = a piece of a character: “ę” is two bytes</li>
+    </ul>
+  </div>
+  <p class="credit">Our run: <code>experiments/tokenize_examples.py</code>. English: “The weather is beautiful today, so we are going for a walk in the park.”</p>
+</section>
+
+<section>
+  <h2>Tokens hide letters and digits</h2>
+  <p class="small" style="margin-bottom:0.6em">the gpt-oss tokenizer (2025)</p>
+  <div data-widget="tokens" data-config='{"examples":["strawberry"],"tokenizers":["gpt-oss"],"width":1180,"size":1.05,"label":false}'></div>
+  <p style="font-size:0.85em; margin:0.2em 0 1em">“␣strawberry” is <b>one token</b>: the model sees an id, not letters. How many r’s?</p>
+  <div data-widget="tokens" data-config='{"examples":["numbers"],"tokenizers":["gpt-oss"],"width":1180,"size":1.05,"label":false}'></div>
+  <p style="font-size:0.85em; margin:0.2em 0 1em">digits are cut in groups of 3 <b>from the left</b>: the digits of $a + b$ do not line up</p>
+  <div data-widget="tokens" data-config='{"examples":["case"],"tokenizers":["gpt-oss"],"width":1180,"size":1.05,"label":false}'></div>
+  <p style="font-size:0.85em; margin:0.2em 0 1em">“Holmes”, “␣Holmes”, “␣HOLMES”: <b>unrelated</b> tokens, each with its own learned embedding</p>
+  <div class="fwd">Reasoning models still make spelling and arithmetic mistakes, partly for this reason; writing out the letters or digits one by one helps.</div>
+</section>
+
+<section>
+  <h2>Tokenizers improved: code</h2>
+  <p class="small" style="margin:0 0 0.1em">two lines of Python, indented by 8 and 12 spaces (↵ = new line)</p>
+  <div data-widget="tokens" data-config='{"src":"../../assets/lecture08/data/tokenizer_history.json","examples":["indent"],"showText":false,"tokenizers":["gpt2","p50k_base"],"names":{"gpt2":"GPT-2 (2019)","p50k_base":"Codex (2021)"},"width":1180,"size":1,"stack":true}'></div>
+  <div class="cols" style="grid-template-columns: 0.55fr 0.45fr; gap:2em; margin-top:1em; align-items:start">
+    <div>
+      <blockquote style="font-size:0.74em; margin:0; width:auto; line-height:1.4; border-left:4px solid var(--blue); background:var(--bg-2); padding:0.4em 0.8em; box-shadow:none; font-style:normal">“The largest source of inefficiency arises from encoding whitespace, so we add an additional set of tokens for representing whitespace runs of different lengths. This allows us to represent code using approximately 30% fewer tokens.”<br><span class="small">Chen et al. (2021), the Codex paper</span></blockquote>
+      <ul style="font-size:0.78em">
+        <li>Python indentation: one token per run of spaces, not one per space</li>
+        <li>fewer tokens: longer programs fit in the context, less computation per program</li>
+      </ul>
+    </div>
+    <table class="tbl" style="font-size:0.72em">
+      <tr><th>one Python function, 11 lines</th><th class="num">tokens</th></tr>
+      <tr><td>GPT-2 (2019)</td><td class="num">212</td></tr>
+      <tr><td>Codex (2021)</td><td class="num" style="color:var(--accent); font-weight:700">142</td></tr>
+      <tr><td>GPT-4 (2023)</td><td class="num">121</td></tr>
+      <tr><td>GPT-4o (2024)</td><td class="num">117</td></tr>
+    </table>
+  </div>
+  <p class="credit">Our run: <code>experiments/tokenizer_history.py</code> (the function <code>encode</code> from our BPE script; tokenizers from <code>tiktoken</code>, MIT licence).</p>
+</section>
+
+<section>
+  <h2>Tokenizers over the years</h2>
+  <table class="tbl" style="font-size:0.72em; width:100%">
+    <tr><th>tokenizer</th><th class="num">vocabulary</th><th class="num">Python function</th><th class="num">Polish sentence</th><th class="num">characters per token, our book</th><th>12345678</th></tr>
+    <tr><td>GPT-2 (2019)</td><td class="num">50k</td><td class="num">212</td><td class="num">30</td><td class="num">3.64</td><td style="font-family:var(--mono)">123|45|678</td></tr>
+    <tr><td>Codex (2021)</td><td class="num">50k</td><td class="num">142</td><td class="num">30</td><td class="num">3.65</td><td style="font-family:var(--mono)">123|45|678</td></tr>
+    <tr><td>GPT-4 (2023)</td><td class="num">100k</td><td class="num">121</td><td class="num">21</td><td class="num">4.06</td><td style="font-family:var(--mono)">123|456|78</td></tr>
+    <tr><td>GPT-4o (2024), gpt-oss</td><td class="num">200k</td><td class="num">117</td><td class="num">19</td><td class="num">4.07</td><td style="font-family:var(--mono)">123|456|78</td></tr>
+  </table>
+  <p class="small" style="margin:0.8em 0 0.2em">Other changes, from the papers:</p>
+  <ul style="font-size:0.8em; margin-top:0">
+    <li><b>LLaMA</b> (2023): every digit a separate token; unknown characters fall back to bytes</li>
+    <li><b>Llama 3</b> (2024): vocabulary 32k → 128k (100k from GPT-4's tokenizer + 28k for other languages); English 3.17 → 3.94 characters per token</li>
+    <li>Singh &amp; Strouse (2024): grouping digits in threes <b>from the right</b> (write 12,345,678) made GPT-3.5 and GPT-4 clearly better at addition</li>
+  </ul>
+  <p class="credit">Our run: <code>experiments/tokenizer_history.py</code>. Touvron et al. (2023); Llama Team (2024), “The Llama 3 Herd of Models”; Singh &amp; Strouse (2024), “Tokenization counts”.</p>
+</section>
+
+<section>
+  <h2>Counting: the n-gram model</h2>
+  <div class="cols" style="grid-template-columns: 0.9fr 1.1fr; gap:1.2em">
+    <div style="font-size:0.84em">
+      <p>Look only at the last $n-1$ symbols, and count in the training text:</p>
+      $$p(x_t \mid x_{t-n+1}, \dots, x_{t-1}) = \frac{\#(x_{t-n+1} \dots x_{t-1} x_t) + k}{\#(x_{t-n+1} \dots x_{t-1}) + kV}$$
+      <ul>
+        <li>no gradient, no training: a table of counts</li>
+        <li>$+k$ (smoothing): an unseen continuation must not get probability 0 (the loss would be $\infty$)</li>
+        <li>generating: draw the next character from the counts, append, repeat</li>
+      </ul>
+    </div>
+    <div>
+      <div class="sample-label">2-gram (one character of context)</div><div class="sample">Holmesha Frthinto
+“An than asiomysirk? se its, findofidis t f is I abldagre ounthelyoninerermy stu twoayoun trandr sh s
+ves t fawhait alinooinory mer</div>
+      <div class="sample-label">4-gram</div><div class="sample">Holmes, I
+the my Back the Lascenty-six steps. Once was to tell, a leasions, or you,” said his answerst with to met slas!” saw his ent about</div>
+      <div class="sample-label">6-gram</div><div class="sample">Holmes, I took us talking a stretched but it?’ asked hat, was in England that it is—”
+
+“On the row often?”
+
+“Yes, I may
+rely all, down into his way,</div>
+    </div>
+  </div>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code>, counts from 90% of the book; samples start with “Holmes” and fall back to a shorter context when the current one never occurred.</p>
+</section>
+
+<section>
+  <h2>Longer context: better on the training text, worse on new text</h2>
+  <div class="cols" style="grid-template-columns: 1.3fr 0.7fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture08/data/charts.json","x":"ngram.n","xlabel":"n (context = n − 1 characters)","ylabel":"bits per character","ymin":0,"ymax":5,"width":760,"height":400,"series":[{"key":"ngram.train","label":"train","color":"#5ab0ff"},{"key":"ngram.val","label":"validation","color":"#f2b134"}]}'></div>
+    <div style="font-size:0.82em">
+      <p>Validation contexts never seen in the training text:</p>
+      <table class="tbl">
+        <tr><th>n</th><th class="num">unseen</th></tr>
+        <tr><td>3</td><td class="num">0.06%</td></tr><tr><td>4</td><td class="num">0.7%</td></tr><tr><td>5</td><td class="num">3%</td></tr><tr><td>6</td><td class="num">9%</td></tr><tr><td>7</td><td class="num">19%</td></tr>
+      </table>
+      <p>Counting cannot <b>generalize</b>: an unseen context is a blank row in the table. Similar contexts (“Holmes said” / “Watson said”) share nothing.</p>
+    </div>
+  </div>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code>, smoothing $k$ chosen on the validation text for each $n$.</p>
+</section>
+
+<section>
+  <h2>Embedding: a learned vector for every token</h2>
+  <svg width="1180" height="250" viewBox="0 0 1180 250" style="font-family:Inter,Arial,sans-serif; overflow:visible; display:block">
+    <defs><marker id="emb-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa1ae"/></marker></defs>
+    <rect x="0" y="100" width="140" height="44" rx="8" fill="#272b34" stroke="#5ab0ff" stroke-width="2"/>
+    <text x="70" y="129" fill="#e7e9ee" font-size="20" text-anchor="middle" font-family="monospace"><tspan fill="#9aa1ae">␣</tspan>Holmes</text>
+    <line x1="146" y1="122" x2="226" y2="122" stroke="#9aa1ae" stroke-width="2" marker-end="url(#emb-arr)"/>
+    <text x="186" y="110" fill="#9aa1ae" font-size="14" text-anchor="middle">tokenizer</text>
+    <text x="300" y="129" fill="#e7e9ee" font-size="20" text-anchor="middle" font-family="monospace">id 17628</text>
+    <line x1="366" y1="122" x2="432" y2="122" stroke="#9aa1ae" stroke-width="2" marker-end="url(#emb-arr)"/>
+    <text x="399" y="110" fill="#9aa1ae" font-size="14" text-anchor="middle">row</text>
+        <rect x="440" y="14" width="250" height="30" fill="#1e2128" stroke="#3a3f4b" stroke-width="1"/>
+        <rect x="520" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="543" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="566" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="589" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="612" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="635" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="658" y="22" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <text x="452" y="34" fill="#9aa1ae" font-size="15" font-family="monospace">0</text>
+        <rect x="440" y="44" width="250" height="30" fill="#1e2128" stroke="#3a3f4b" stroke-width="1"/>
+        <rect x="520" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="543" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="566" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="589" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="612" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="635" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="658" y="52" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <text x="452" y="64" fill="#9aa1ae" font-size="15" font-family="monospace">1</text>
+        <rect x="440" y="74" width="250" height="30" fill="#1e2128" stroke="#3a3f4b" stroke-width="1"/>
+        <rect x="520" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="543" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="566" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="589" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="612" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="635" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="658" y="82" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <text x="452" y="94" fill="#9aa1ae" font-size="15" font-family="monospace">2</text>
+        <rect x="440" y="104" width="250" height="30" fill="#1e2128" stroke="#3a3f4b" stroke-width="1"/>
+        <text x="452" y="124" fill="#9aa1ae" font-size="15" font-family="monospace">…</text>
+        <rect x="440" y="134" width="250" height="30" fill="#f2b134" fill-opacity="0.18" stroke="#f2b134" stroke-width="2"/>
+        <rect x="520" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <rect x="543" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <rect x="566" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <rect x="589" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <rect x="612" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <rect x="635" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <rect x="658" y="142" width="17" height="14" rx="2" fill="#f2b134" opacity="0.9"/>
+        <text x="452" y="154" fill="#f2b134" font-size="15" font-family="monospace">17628</text>
+        <rect x="440" y="164" width="250" height="30" fill="#1e2128" stroke="#3a3f4b" stroke-width="1"/>
+        <text x="452" y="184" fill="#9aa1ae" font-size="15" font-family="monospace">…</text>
+        <rect x="440" y="194" width="250" height="30" fill="#1e2128" stroke="#3a3f4b" stroke-width="1"/>
+        <rect x="520" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="543" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="566" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="589" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="612" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="635" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <rect x="658" y="202" width="17" height="14" rx="2" fill="#3a3f4b" opacity="0.6"/>
+        <text x="452" y="214" fill="#9aa1ae" font-size="15" font-family="monospace">50256</text>
+    <text x="565" y="246" fill="#9aa1ae" font-size="15" text-anchor="middle">table E: 50,257 rows × 768 columns, learned</text>
+    <line x1="696" y1="149" x2="776" y2="149" stroke="#f2b134" stroke-width="2" marker-end="url(#emb-arr)"/>
+    <rect x="782" y="127" width="398" height="44" rx="8" fill="#272b34" stroke="#f2b134" stroke-width="2"/>
+    <text x="981" y="155" fill="#e7e9ee" font-size="17" text-anchor="middle" font-family="monospace">(0.02, 0.07, 0.31, −0.05, 0.03, …)</text>
+    <text x="981" y="196" fill="#9aa1ae" font-size="15" text-anchor="middle">768 numbers: the input to the network</text>
+  </svg>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:2em; margin-top:0.6em; align-items:start">
+    <ul style="font-size:0.8em; margin-top:0">
+      <li>an id is only a name: 17628 is not closer to 17629 than to 3</li>
+      <li>the same as a linear layer on a <b>one-hot</b> vector $\mathbf{o} \in \{0,1\}^V$: $\mathbf{o}^\top E$ = row $i$ of $E$; computed as a lookup</li>
+      <li>$E$ is ordinary weights: <b>random</b> at the start, trained by backpropagation with the rest of the network</li>
+    </ul>
+    <table class="tbl" style="font-size:0.7em">
+      <tr><th>model</th><th class="num">E: V × d</th><th class="num">parameters</th></tr>
+      <tr><td>our LSTM</td><td class="num">88 × 64</td><td class="num">6k</td></tr>
+      <tr><td>GPT-2 small</td><td class="num">50,257 × 768</td><td class="num">39M (31%)</td></tr>
+      <tr><td>gpt-oss-20b</td><td class="num">201,088 × 2,880</td><td class="num">579M (3%)</td></tr>
+    </table>
+  </div>
+  <p class="credit">Numbers: the input embedding matrix of GPT-2 small (OpenAI, MIT licence), read by <code>experiments/embeddings.py</code>. Percent: share of all parameters.</p>
+</section>
+
+<section>
+  <h2>What embeddings learn: similar contexts, similar vectors</h2>
+  <div data-widget="embnn" data-config='{"table":"gpt2","token":" Monday","width":1180}'></div>
+  <ul style="font-size:0.8em; margin-top:0.8em">
+    <li>nobody told GPT-2 that Monday and Tuesday are related: they occur in <b>similar contexts</b>, and predicting the next token pulls their vectors together</li>
+    <li>similar context is not similar meaning: “␣slowly” is close to “␣quickly”, “␣unhappy” to “␣happy”</li>
+    <li>“␣Holmes” is close to “␣Watson”, so “Holmes said” and “Watson said” are <b>close inputs</b>: what the n-gram table could not do. Our character model learns a little of this too: “?” is closest to “.” and “!”</li>
+  </ul>
+  <p class="credit">Our run: <code>experiments/embeddings.py</code>, input embeddings of GPT-2 small (OpenAI, 2019, MIT licence) and of our character LSTM.</p>
+</section>
+
+<section>
+  <h2>A neural model with a fixed window (Bengio et al., 2003)</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div>
+      <svg width="560" height="350" viewBox="0 0 560 350" style="font-family:Inter,Arial,sans-serif; overflow:visible">
+        <text x="160" y="318" fill="#5a606c" font-size="20" text-anchor="end" font-family="var(--mono), monospace">… Sherlock␣H</text>
+        <text x="160" y="344" fill="#9aa1ae" font-size="15" text-anchor="end">outside the window: ignored</text>
+        <rect x="168" y="296" width="380" height="32" rx="6" fill="none" stroke="#f2b134" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="358" y="346" fill="#f2b134" font-size="15" text-anchor="middle">window: the last 8 characters</text>
+        <g font-family="var(--mono), monospace" font-size="20" fill="#e7e9ee" text-anchor="middle"><text x="190" y="318">o</text><text x="238" y="318">l</text><text x="286" y="318">m</text><text x="334" y="318">e</text><text x="382" y="318">s</text><text x="430" y="318">␣</text><text x="478" y="318">s</text><text x="526" y="318">a</text></g>
+        <g fill="#5ab0ff"><rect x="177" y="225" width="26" height="60" rx="4"/><rect x="225" y="225" width="26" height="60" rx="4"/><rect x="273" y="225" width="26" height="60" rx="4"/><rect x="321" y="225" width="26" height="60" rx="4"/><rect x="369" y="225" width="26" height="60" rx="4"/><rect x="417" y="225" width="26" height="60" rx="4"/><rect x="465" y="225" width="26" height="60" rx="4"/><rect x="513" y="225" width="26" height="60" rx="4"/></g>
+        <text x="160" y="250" fill="#9aa1ae" font-size="15" text-anchor="end">embedding of</text>
+        <text x="160" y="268" fill="#9aa1ae" font-size="15" text-anchor="end">each character</text>
+        <text x="160" y="286" fill="#9aa1ae" font-size="15" text-anchor="end">(one row of E)</text>
+        <rect x="168" y="140" width="380" height="44" rx="8" fill="#272b34" stroke="#b28dff" stroke-width="2"/>
+        <text x="358" y="168" fill="#b28dff" font-size="18" text-anchor="middle">concatenate → hidden layer (tanh)</text>
+        <rect x="258" y="50" width="200" height="44" rx="8" fill="#272b34" stroke="#5fd38d" stroke-width="2"/>
+        <text x="358" y="78" fill="#5fd38d" font-size="18" text-anchor="middle">softmax over 88</text>
+        <text x="358" y="24" fill="#5fd38d" font-size="20" text-anchor="middle" font-family="var(--mono), monospace">next: i</text>
+        <g stroke="#9aa1ae" stroke-width="1.5"><line x1="358" y1="140" x2="358" y2="94"/><line x1="358" y1="50" x2="358" y2="32"/><line x1="190" y1="225" x2="190" y2="184"/><line x1="238" y1="225" x2="238" y2="184"/><line x1="286" y1="225" x2="286" y2="184"/><line x1="334" y1="225" x2="334" y2="184"/><line x1="382" y1="225" x2="382" y2="184"/><line x1="430" y1="225" x2="430" y2="184"/><line x1="478" y1="225" x2="478" y2="184"/><line x1="526" y1="225" x2="526" y2="184"/></g>
+      </svg>
+    </div>
+    <div style="font-size:0.84em">
+      <ul>
+        <li>input: the <b>embeddings</b> of the last 8 characters, concatenated (8 × 24 numbers)</li>
+        <li>similar contexts give similar inputs, so an unseen context can still be <b>close to</b> seen ones</li>
+        <li>our run, window of 8 characters: <b>2.21</b> bits per character, better than every n-gram (best: 2.37)</li>
+        <li>still a <b>fixed window</b>: nothing more than 8 characters back can matter; a longer window = more weights, and position 3 and position 5 do not share anything</li>
+      </ul>
+    </div>
+  </div>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code>, embedding 24, hidden 512.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 2</div>
+  <h1>Recurrent neural networks</h1>
+</section>
+
+<section>
+  <h2>The recurrence</h2>
+  <div class="cols" style="grid-template-columns: 1.05fr 0.95fr; gap:1.2em">
+    <div style="font-size:0.86em">
+      <p>A <b>state</b> $\mathbf{h}_t \in \mathbb{R}^m$ summarizes everything read so far. At every step:</p>
+      $$\begin{aligned}
+        \mathbf{h}_t &= \tanh(W_{hh}\,\mathbf{h}_{t-1} + W_{xh}\,\mathbf{x}_t + \mathbf{b}) \\
+        \mathbf{y}_t &= W_{hy}\,\mathbf{h}_t + \mathbf{b}_y \quad \text{(logits of the next symbol)}
+      \end{aligned}$$
+      <ul>
+        <li>$\mathbf{x}_t$: embedding of the current symbol; $\mathbf{h}_0 = \mathbf{0}$</li>
+        <li><b>the same weights at every step</b>: weight sharing in time, as a convolution shares weights across positions (lecture 6)</li>
+        <li>the number of parameters does not depend on the length; ours: $m = 256$, 110,680 parameters</li>
+        <li>“vanilla” or Elman RNN (1990)</li>
+      </ul>
+    </div>
+    <div>
+      <svg width="470" height="330" viewBox="0 0 470 330" style="font-family:Inter,Arial,sans-serif; overflow:visible">
+        <rect x="160" y="130" width="150" height="70" rx="10" fill="#272b34" stroke="#b28dff" stroke-width="2.5"/>
+        <text x="235" y="172" fill="#b28dff" font-size="22" text-anchor="middle" font-style="italic">f_W</text>
+        <path d="M310,165 C400,165 400,80 235,80 C70,80 70,165 152,165" fill="none" stroke="#f2b134" stroke-width="3"/>
+        <path d="M160,165 l-12,-6 v12 z" fill="#f2b134"/>
+        <text x="235" y="70" fill="#f2b134" font-size="20" text-anchor="middle">hₜ₋₁ → hₜ</text>
+        <line x1="235" y1="290" x2="235" y2="208" stroke="#9aa1ae" stroke-width="2"/><path d="M235,200 l-6,12 h12 z" fill="#9aa1ae"/>
+        <text x="235" y="315" fill="#ff6b6b" font-size="22" text-anchor="middle">xₜ</text>
+        <line x1="380" y1="165" x2="440" y2="165" stroke="#9aa1ae" stroke-width="2"/>
+        <text x="450" y="172" fill="#5fd38d" font-size="22">yₜ</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Unrolled in time: our RNN reads “Holmes said”</h2>
+  <div data-widget="rnnunroll" data-config='{"text":"Holmes said","units":12,"height":420}'></div>
+</section>
+
+<section>
+  <h2>Shapes of sequence problems</h2>
+  <div data-widget="seqshapes" data-config='{"letters":true,"examples":false,"height":260}'></div>
+  <div data-widget="slido" data-config='{"question":"Match each task to a shape (1–5).","options":["A. image captioning","B. labelling every video frame","C. sentiment of a review","D. translating a sentence"]}' style="margin-top:0.2em; font-size:0.7em"></div>
+</section>
+
+<section>
+  <h2>Shapes of sequence problems: answers</h2>
+  <div data-widget="seqshapes" data-config='{"letters":true,"examples":true,"height":290}'></div>
+  <ul style="font-size:0.84em; margin-top:0.6em">
+    <li>inputs or outputs of <b>any length</b>; the same network for 3 words and for 300</li>
+    <li>language modelling: “in step”, the output at every position is the next symbol</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Training: backpropagation through time</h2>
+  <div data-widget="bptt" data-config='{"mode":"full","frame":17}'></div>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.5em; font-size:0.78em">
+    <ul style="margin-top:0">
+      <li>unrolled, the RNN is a deep network whose layers <b>share</b> $W$: backpropagation as usual (<b>BPTT</b>)</li>
+      <li>the gradient of $W$ = the <b>sum</b> of the terms from all steps</li>
+    </ul>
+    <ul style="margin-top:0">
+      <li><b>teacher forcing</b>: the input at step $t$ is the <b>true</b> previous character, not the model's own guess</li>
+      <li>exploding gradients: <b>clip</b> the gradient norm (we use 1)</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Truncated backpropagation through time</h2>
+  <div data-widget="bptt" data-config='{"mode":"truncated","chunk":4,"frame":20}'></div>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.5em">
+    <ul style="margin-top:0; font-size:0.74em">
+      <li>full BPTT over our book: 560k states in memory, one update per pass</li>
+      <li>chunks of $k$ steps: the <b>state</b> crosses the boundary, the <b>gradient</b> does not; no direct gradient for dependencies longer than $k$</li>
+    </ul>
+<pre class="code" style="margin-top:0; font-size:0.5em">h = None
+for x, y in consecutive_chunks(book, k=128):
+    if h is not None:
+        h = h.detach()   <span class="c"># keep the value, cut the history</span>
+    logits, h = rnn(x, h)
+    loss = F.cross_entropy(logits, y)
+    opt.zero_grad(); loss.backward(); opt.step()</pre>
+  </div>
+  <p class="credit">Our training uses the simplest variant: random chunks of 128 characters with the state starting at 0 in each.</p>
+</section>
+
+<section>
+  <h2>Our models on the same book</h2>
+  <div class="cols" style="grid-template-columns: 1.35fr 0.65fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture08/data/charts.json","x":"curves.step","xlabel":"training step (64 chunks of 128 characters)","ylabel":"validation bits per character","ymin":1.4,"ymax":3.4,"width":740,"height":420,"series":[{"key":"curves.ngram","label":"best n-gram","color":"#9aa1ae","dash":true},{"key":"curves.mlp","label":"MLP, window 8","color":"#5ab0ff"},{"key":"curves.rnn","label":"RNN","color":"#ff6b6b"},{"key":"curves.lstm","label":"LSTM","color":"#5fd38d"}]}'></div>
+    <div style="font-size:0.8em">
+      <table class="tbl">
+        <tr><th>model</th><th class="num">bits/char</th></tr>
+        <tr><td>uniform</td><td class="num">6.46</td></tr>
+        <tr><td>best n-gram</td><td class="num">2.37</td></tr>
+        <tr><td>MLP, window 8</td><td class="num">2.21</td></tr>
+        <tr><td>RNN</td><td class="num">2.07</td></tr>
+        <tr><td>LSTM</td><td class="num">1.98</td></tr>
+      </table>
+      <p>The RNN can use context of any length; the LSTM (in a few slides) uses it better.</p>
+    </div>
+  </div>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code>; validation = the last 10% of the book. The curves use its first 12k characters, the table all of it.</p>
+</section>
+
+<section>
+  <h2>The gradient through time is a product</h2>
+  <div class="cols" style="grid-template-columns: 0.9fr 1.1fr; gap:1em">
+    <div style="font-size:0.84em">
+      $$\frac{\partial \mathbf{h}_T}{\partial \mathbf{h}_{T-k}} = \prod_{t=T-k+1}^{T} \underbrace{\mathrm{diag}\big(\tanh'(\cdot)\big)\, W_{hh}}_{J_t}$$
+      <ul>
+        <li>a product of $k$ matrices; in one dimension: $\rho^k$</li>
+        <li>$\rho &lt; 1$: <b>vanishing</b>, an event 50 steps back gets no learning signal</li>
+        <li>$\rho &gt; 1$: <b>exploding</b>, one huge step ruins training</li>
+        <li>$\tanh' \le 1$ pushes towards vanishing</li>
+        <li>for matrices, the size of the eigenvalues of $W_{hh}$ plays the role of $\rho$</li>
+      </ul>
+    </div>
+    <div data-widget="gradflow" data-config='{"measured":false,"rho":0.9,"K":60,"width":660,"height":380}'></div>
+  </div>
+</section>
+
+<section>
+  <h2>Measured: how far back does a gradient reach?</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 0.85fr; gap:1em">
+    <div data-widget="gradflow" data-config='{"measured":true,"factor":false,"K":60,"width":700,"height":400}'></div>
+    <div style="font-size:0.84em">
+      <p>$\lVert \partial \mathbf{h}_T / \partial \mathbf{h}_{T-k} \rVert$ in our trained networks, averaged over passages of the book.</p>
+      <ul>
+        <li>RNN: 2·10⁻⁴ of the size at 30 steps back</li>
+        <li>LSTM: 3·10⁻³</li>
+        <li>exploding → clipping; vanishing has no such quick fix: it needs a different <b>architecture</b></li>
+      </ul>
+    </div>
+  </div>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code> (Frobenius norm of the Jacobian, normalized to 1 at $k = 0$).</p>
+</section>
+
+<section>
+  <h2>LSTM: a memory that is added to, not rewritten</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div style="font-size:0.84em">
+      $$\begin{aligned}
+        \mathbf{f}, \mathbf{i}, \mathbf{o} &= \sigma(\dots), \quad \mathbf{g} = \tanh(\dots) \quad \text{(from } \mathbf{h}_{t-1}, \mathbf{x}_t\text{)}\\
+        \mathbf{c}_t &= \mathbf{f} \odot \mathbf{c}_{t-1} + \mathbf{i} \odot \mathbf{g} \\
+        \mathbf{h}_t &= \mathbf{o} \odot \tanh(\mathbf{c}_t)
+      \end{aligned}$$
+      <ul>
+        <li>a second state, the <b>cell</b> $\mathbf{c}_t$, updated by <b>addition</b></li>
+        <li><b>gates</b> in $(0, 1)$: forget $\mathbf{f}$ (keep the old memory?), input $\mathbf{i}$ (write?), output $\mathbf{o}$ (read?)</li>
+        <li>with $\mathbf{f} \approx 1$: $\partial \mathbf{c}_t / \partial \mathbf{c}_{t-1} \approx I$, the gradient passes unchanged, as through a <b>skip connection</b> (lecture 4)</li>
+        <li>initialize the forget-gate bias to 1–2, so that $\mathbf{f} \approx 1$ at the start: <b>remember by default</b> (next slide)</li>
+        <li>Hochreiter &amp; Schmidhuber (1997); GRU (2014) is a smaller variant</li>
+      </ul>
+    </div>
+    <div>
+      <svg width="540" height="340" viewBox="0 0 540 340" style="font-family:Inter,Arial,sans-serif; overflow:visible">
+        <line x1="20" y1="60" x2="500" y2="60" stroke="#f2b134" stroke-width="5"/><path d="M515,60 l-16,-8 v16 z" fill="#f2b134"/>
+        <text x="20" y="40" fill="#f2b134" font-size="20">cₜ₋₁</text><text x="470" y="40" fill="#f2b134" font-size="20">cₜ</text>
+        <circle cx="170" cy="60" r="20" fill="#272b34" stroke="#f2b134" stroke-width="2.5"/><text x="170" y="67" fill="#f2b134" font-size="22" text-anchor="middle">×</text>
+        <circle cx="320" cy="60" r="20" fill="#272b34" stroke="#f2b134" stroke-width="2.5"/><text x="320" y="68" fill="#f2b134" font-size="24" text-anchor="middle">+</text>
+        <rect x="130" y="150" width="80" height="44" rx="8" fill="#272b34" stroke="#b28dff" stroke-width="2"/><text x="170" y="179" fill="#b28dff" font-size="18" text-anchor="middle">forget f</text>
+        <rect x="280" y="150" width="80" height="44" rx="8" fill="#272b34" stroke="#b28dff" stroke-width="2"/><text x="320" y="179" fill="#b28dff" font-size="18" text-anchor="middle">i ⊙ g</text>
+        <rect x="400" y="150" width="90" height="44" rx="8" fill="#272b34" stroke="#b28dff" stroke-width="2"/><text x="445" y="179" fill="#b28dff" font-size="18" text-anchor="middle">o ⊙ tanh</text>
+        <line x1="170" y1="150" x2="170" y2="82" stroke="#9aa1ae" stroke-width="2"/>
+        <line x1="320" y1="150" x2="320" y2="82" stroke="#9aa1ae" stroke-width="2"/>
+        <path d="M390,60 C420,60 445,100 445,148" fill="none" stroke="#9aa1ae" stroke-width="2"/>
+        <line x1="445" y1="194" x2="445" y2="290" stroke="#9aa1ae" stroke-width="2"/><text x="455" y="300" fill="#e7e9ee" font-size="20">hₜ</text>
+        <path d="M20,280 L110,280 C130,280 130,250 150,230 L300,230" fill="none" stroke="#9aa1ae" stroke-width="2"/>
+        <text x="20" y="305" fill="#e7e9ee" font-size="20">hₜ₋₁, xₜ</text>
+        <line x1="170" y1="230" x2="170" y2="194" stroke="#9aa1ae" stroke-width="2"/><line x1="320" y1="230" x2="320" y2="194" stroke="#9aa1ae" stroke-width="2"/><path d="M300,230 L445,230" stroke="#9aa1ae" stroke-width="2"/>
+        <text x="245" y="110" fill="#9aa1ae" font-size="16" text-anchor="middle">the cell line: only × and +</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Remember one symbol for N steps</h2>
+  <div class="cols" style="grid-template-columns: 1.3fr 0.7fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture08/data/charts.json","x":"memory.delay","xlog":true,"xticks":[5,10,20,40,80,160],"endLabels":false,"xlabel":"delay N (log scale)","ylabel":"test accuracy","yfmt":"pct","ymin":0,"ymax":1,"width":760,"height":400,"series":[{"key":"memory.rnn","label":"RNN","color":"#ff6b6b"},{"key":"memory.lstm0","label":"LSTM, bias 0","color":"#b28dff","dash":true},{"key":"memory.lstm","label":"LSTM, bias 2","color":"#5fd38d"},{"key":"memory.chance","label":"chance","color":"#9aa1ae","dash":true}]}'></div>
+    <div style="font-size:0.74em">
+      <p>Input: one of 8 symbols, then $N$ random symbols, then a question mark. Answer: the first symbol.</p>
+      <div class="pairs box" style="font-size:0.85em">C q s r p q r … s ? → <span class="tgt">C</span></div>
+      <p>Hidden size 64, the same training budget, 3 seeds each.</p>
+      <ul style="font-size:0.92em">
+        <li><span style="color:#ff6b6b">RNN</span>: $N \le 10$, then chance</li>
+        <li><span style="color:#b28dff">LSTM, forget bias 0</span> (PyTorch default): also fails at $N=20$</li>
+        <li><span style="color:#5fd38d">LSTM, forget bias 2</span>: $N=40$ always, <span style="white-space:nowrap">$N=80$ in 2 of 3</span> runs</li>
+      </ul>
+      <p>The cell line makes long memory possible; the initialization decides whether training finds it.</p>
+    </div>
+  </div>
+  <p class="credit">Our run: <code>experiments/long_memory.py</code>.</p>
+</section>
+
+<section class="optional">
+  <h2>Do single units mean something? <span class="optional-badge">optional</span></h2>
+  <div data-widget="unitview" data-config='{"unit":"quote","chars":480,"size":0.74}'></div>
+  <ul style="font-size:0.78em; margin-top:0.4em">
+    <li>Karpathy, Johnson &amp; Fei-Fei (2015) found single LSTM units that track “inside a quotation” or “position in the line” in larger networks</li>
+    <li>our small LSTM (256 units, one layer): the unit most correlated with “inside a quotation” reaches only 0.11. What the network knows is <b>spread over many units</b></li>
+  </ul>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code>, unit of our LSTM most correlated with “inside a quotation”, on the validation text.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 3</div>
+  <h1>Generating text</h1>
+</section>
+
+<section>
+  <h2>Sample, append, repeat</h2>
+  <div data-widget="nextchar" data-config='{"prefix":"Holmes","bars":10,"controls":[],"generate":120,"textHeight":330}'></div>
+  <p class="cap">Our LSTM, live. Blue = written by the model; red = a character the model gave probability below 5%. Edit the start text.</p>
+</section>
+
+<section>
+  <h2>Samples during training</h2>
+  <div class="sample-label">step 0</div><div class="sample" style="font-size:0.5em">Holmesjè£W‘Vm—C9Fp;2O6£:8:à6lRr5âwg(AdO73qèNCHuG-AxiSCbxXCVGTcM:K ↵ vv‘4P’AéqrX-EOlB7-ChOuNr-œ0WKO!o&amp;G7(3NyvTtnè£_MA½dk£xB.p)u?Chké0DQxœBD7—;rDx-w1nc0oM22à’ldu 2AAâdOCcX</div>
+  <div class="sample-label">step 100</div><div class="sample" style="font-size:0.5em">Holmest the me, fame the my lary wen did quintund his bece of the ↵ difh ich ristelall, aud haver mote sore the wern, ↵ the some onked of that ringw. I of ge liuter had cor cuod the heves he so frove wis in eer.</div>
+  <div class="sample-label">step 300</div><div class="sample" style="font-size:0.5em">Holmes, and weinn me the really swent was a rean-light ↵ to there countly come with lought readly some some the werned which usonk of the roor she. I have plauter himsconse of the hears and the over in the mate</div>
+  <div class="sample-label">step 1000</div><div class="sample" style="font-size:0.5em">Holmes, and we sapped her field away down.” ↵  ↵ “Then it is a marriage.” ↵  ↵ “And he had a prustance, and the welt and can was pression. But a young wand of the duttor, as I ↵ have been heard and off.” ↵  ↵ “Miss I am</div>
+  <div class="sample-label">step 4000</div><div class="sample" style="font-size:0.5em">Holmes, and we shall think your swenty, and I understand that I could second and had has ↵ remarked to see very wedding.” ↵  ↵ “I saw Bohe; “and I have conveyed dutter down the money in his hall position which may</div>
+  <p class="credit">Our run: <code>experiments/char_lm.py</code>, LSTM, temperature 0.8, starting with “Holmes”.</p>
+</section>
+
+<section>
+  <h2>Always the most probable character?</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1em">
+    <div><h3>greedy</h3><div data-widget="nextchar" data-config='{"prefix":"Holmes","mode":"greedy","pregen":260,"bars":0,"width":560,"textWidth":560,"textHeight":250,"controls":[],"editable":false,"buttons":false}'></div></div>
+    <div><h3>sampling (temperature 1)</h3><div data-widget="nextchar" data-config='{"prefix":"Holmes","pregen":260,"bars":0,"width":560,"textWidth":560,"textHeight":250,"controls":[],"editable":false,"buttons":false,"seed":3}'></div></div>
+  </div>
+  <ul style="font-size:0.82em">
+    <li>greedy: deterministic and repetitive; it falls into a loop</li>
+    <li>sampling: varied, but sometimes picks an unlikely character and drifts off</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Temperature</h2>
+  <div class="cols" style="grid-template-columns: 0.8fr 1.2fr; gap:1em">
+    <div style="font-size:0.84em">
+      $$p_i = \frac{\exp(z_i / T)}{\sum_j \exp(z_j / T)}$$
+      <ul>
+        <li>$T = 1$: the model's distribution</li>
+        <li>$T \to 0$: greedy</li>
+        <li>$T &gt; 1$: flatter, more surprising</li>
+      </ul>
+      <div class="sample-label">T = 0.3</div><div data-widget="nextchar" data-config='{"prefix":"“","temperature":0.3,"pregen":150,"bars":0,"width":440,"textWidth":440,"textHeight":120,"controls":[],"editable":false,"buttons":false,"seed":5}' style="font-size:0.6em"></div>
+      <div class="sample-label">T = 1.3</div><div data-widget="nextchar" data-config='{"prefix":"“","temperature":1.3,"pregen":150,"bars":0,"width":440,"textWidth":440,"textHeight":120,"controls":[],"editable":false,"buttons":false,"seed":5}' style="font-size:0.6em"></div>
+    </div>
+    <div data-widget="nextchar" data-config='{"prefix":"“I have no doubt that ","bars":10,"controls":["temperature"],"temperature":0.7,"width":700,"textWidth":340,"textHeight":300}'></div>
+  </div>
+</section>
+
+<section>
+  <h2>Cutting off the tail: top-k and top-p</h2>
+  <div class="cols" style="grid-template-columns: 0.8fr 1.2fr; gap:1em">
+    <div style="font-size:0.84em">
+      <ul>
+        <li>thousands of unlikely tokens can together carry noticeable probability; one unlucky draw and the text drifts off (and the model continues from its own mistake)</li>
+        <li><b>top-k</b>: keep the $k$ most probable, renormalize</li>
+        <li><b>top-p</b> (nucleus): keep the smallest set with total probability $\ge p$; the set is small when the model is sure and large when it is not</li>
+        <li>in practice: temperature + top-p, e.g. $T = 0.7$, $p = 0.9$</li>
+      </ul>
+    </div>
+    <div data-widget="nextchar" data-config='{"prefix":"Holmes said ","bars":10,"controls":["topk","topp"],"topp":0.9,"width":700,"textWidth":340,"textHeight":300}'></div>
+  </div>
+</section>
+
+<section>
+  <h2>Greedy is not the most probable sequence</h2>
+  <p style="font-size:0.84em">Greedy takes the most probable token at every step and never goes back. A worse first token can start a much better sequence (toy probabilities):</p>
+  <svg width="1180" height="150" viewBox="0 0 1180 150" style="display:block; margin:0.3em auto 0">
+      <text x="0" y="41" fill="#9aa1ae" font-size="19" font-weight="600">greedy</text>
+      <rect x="190" y="15" width="96" height="40" rx="8" fill="#1f232b" stroke="#9aa1ae"/><text x="238" y="41" fill="#e6e6e6" font-size="17" text-anchor="middle">&lt;start&gt;</text>
+      <line x1="286" y1="35" x2="366" y2="35" stroke="#9aa1ae" stroke-width="3"/><text x="326" y="26" fill="#9aa1ae" font-size="16" text-anchor="middle">×0.5</text>
+      <rect x="366" y="15" width="110" height="40" rx="8" fill="#2a2e37" stroke="#9aa1ae" stroke-width="2"/><text x="421" y="42" fill="#e6e6e6" font-size="19" text-anchor="middle">The</text>
+      <line x1="476" y1="35" x2="556" y2="35" stroke="#9aa1ae" stroke-width="3"/><text x="516" y="26" fill="#9aa1ae" font-size="16" text-anchor="middle">×0.4</text>
+      <rect x="556" y="15" width="110" height="40" rx="8" fill="#2a2e37" stroke="#9aa1ae" stroke-width="2"/><text x="611" y="42" fill="#e6e6e6" font-size="19" text-anchor="middle">man</text>
+      <line x1="666" y1="35" x2="746" y2="35" stroke="#9aa1ae" stroke-width="3"/><text x="706" y="26" fill="#9aa1ae" font-size="16" text-anchor="middle">×0.3</text>
+      <rect x="746" y="15" width="110" height="40" rx="8" fill="#2a2e37" stroke="#9aa1ae" stroke-width="2"/><text x="801" y="42" fill="#e6e6e6" font-size="19" text-anchor="middle">was</text>
+      <text x="876" y="42" fill="#9aa1ae" font-size="21" font-weight="700">= 0.060</text>
+      <text x="0" y="121" fill="#f2b134" font-size="19" font-weight="600">best sequence</text>
+      <rect x="190" y="95" width="96" height="40" rx="8" fill="#1f232b" stroke="#9aa1ae"/><text x="238" y="121" fill="#e6e6e6" font-size="17" text-anchor="middle">&lt;start&gt;</text>
+      <line x1="286" y1="115" x2="366" y2="115" stroke="#f2b134" stroke-width="3"/><text x="326" y="106" fill="#f2b134" font-size="16" text-anchor="middle">×0.2</text>
+      <rect x="366" y="95" width="110" height="40" rx="8" fill="#2a2e37" stroke="#f2b134" stroke-width="2"/><text x="421" y="122" fill="#e6e6e6" font-size="19" text-anchor="middle">My</text>
+      <line x1="476" y1="115" x2="556" y2="115" stroke="#f2b134" stroke-width="3"/><text x="516" y="106" fill="#f2b134" font-size="16" text-anchor="middle">×0.92</text>
+      <rect x="556" y="95" width="110" height="40" rx="8" fill="#2a2e37" stroke="#f2b134" stroke-width="2"/><text x="611" y="122" fill="#e6e6e6" font-size="19" text-anchor="middle">dear</text>
+      <line x1="666" y1="115" x2="746" y2="115" stroke="#f2b134" stroke-width="3"/><text x="706" y="106" fill="#f2b134" font-size="16" text-anchor="middle">×0.95</text>
+      <rect x="746" y="95" width="110" height="40" rx="8" fill="#2a2e37" stroke="#f2b134" stroke-width="2"/><text x="801" y="122" fill="#e6e6e6" font-size="19" text-anchor="middle">Watson</text>
+      <text x="876" y="122" fill="#f2b134" font-size="21" font-weight="700">= 0.175</text>
+    </svg>
+  <ul style="font-size:0.8em; margin-top:0.4em">
+    <li>“My” (0.2) loses to “The” (0.5) at step 1, but the whole sequence “My dear Watson” is <b>3× more probable</b> than greedy's “The man was”</li>
+    <li>our LSTM after “I have no doubt that ”: greedy takes “I” (38%) over “t” (33%) and ends with “I have been a small”, log p = −13.1; starting with “t” gives “there is nothing of”, log p = −9.3, about <b>50× more probable</b></li>
+    <li>finding the most probable sequence exactly would need all $V^T$ sequences; <b>beam search</b> is the standard approximation</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Beam search: the most probable sequence, approximately</h2>
+  <div data-widget="beamtree" data-config='{"beam":1,"step":3,"height":370}'></div>
+  <ul style="font-size:0.78em">
+    <li>keep the $B$ most probable prefixes at every step; greedy = $B = 1$</li>
+    <li>here: greedy “The man was” (0.06), $B = 2$ “A case of” (0.162), $B = 3$ “My dear Watson” (0.175)</li>
+    <li>used for tasks with one right answer (translation, speech recognition)</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Beam search: the algorithm</h2>
+  <div class="cols" style="grid-template-columns: 1.25fr 0.75fr; gap:1.2em">
+    <div>
+      <pre class="code" style="font-size:0.5em">beams = [(prompt, 0.0)]                   # (sequence, log-probability)
+for t in range(max_len):
+    candidates = []
+    for seq, score in beams:                # B beams (one batch on the GPU)
+        logp = log_softmax(model(seq))      # V numbers
+        for v in vocabulary:
+            candidates.append((seq + [v], score + logp[v]))
+    beams = top_B(candidates, key=score)    # B·V candidates → keep B
+    move the beams that end with &lt;eos&gt; to finished
+return best of finished by score / len(seq)**alpha</pre>
+      <ul style="font-size:0.78em">
+        <li><b>sum of log-probabilities</b>, not a product: a product of 100 numbers below 1 underflows</li>
+        <li>cost: $B$ times greedy; the model keeps one state per beam</li>
+        <li>longer sequences have lower scores, so divide by a <b>length penalty</b> ($\alpha \approx 0.6$–$1$)</li>
+      </ul>
+    </div>
+    <div style="font-size:0.78em">
+      <p class="small">One step of the toy example, $B = 2$: kept so far “The” (0.5) and “A” (0.3)</p>
+      <table class="tbl">
+        <tr><th>candidate</th><th class="num">probability</th><th></th></tr>
+        <tr><td>The man</td><td class="num">0.5 × 0.4 = 0.200</td><td style="color:#5fd38d">kept</td></tr>
+        <tr><td>A case</td><td class="num">0.3 × 0.6 = 0.180</td><td style="color:#5fd38d">kept</td></tr>
+        <tr style="color:#9aa1ae"><td><s>The game</s></td><td class="num">0.5 × 0.35 = 0.175</td><td>cut</td></tr>
+        <tr style="color:#9aa1ae"><td><s>A man</s></td><td class="num">0.3 × 0.2 = 0.060</td><td>cut</td></tr>
+      </table>
+      <p class="small" style="margin-top:0.6em">The toy tree shows 2 next words per prefix; a real model scores all $V$ tokens, so every step sorts $B \cdot V$ candidates (8 × 50,000 = 400,000 for a word model).</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Beam search on our LSTM</h2>
+  <div data-widget="beamlive" data-config='{"prefix":"“I have no doubt that ","beam":3,"length":20}'></div>
+  <ul style="font-size:0.78em">
+    <li>$B = 3$ keeps “t” next to “I” at step 1 and finds “there is nothing of” (log p = −9.3; greedy: −13.1)</li>
+    <li>beam 8 finds −8.9 with “you have no doubt th…”: the model <b>repeats the prompt</b>. The most probable text is often repetitive and generic, so chat models sample</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Two ideas we will return to</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div class="box">
+      <h3>trained on true prefixes, generates from its own</h3>
+      <p style="font-size:0.82em">Teacher forcing: in training, every prefix comes from the book. In generation, the prefix is the model's own text, mistakes included; a prefix unlike anything in training leads to more mistakes (<b>exposure bias</b>).</p>
+      <p style="font-size:0.82em">Fix: also train on the model's <b>own samples</b>, with a signal of how good they were → reinforcement learning (lectures 11–12).</p>
+    </div>
+    <div class="box">
+      <h3>sampling gives many answers</h3>
+      <p style="font-size:0.82em">One question, many samples, different answers. Take the most common answer (majority vote), or let a checker pick the best one.</p>
+      <p style="font-size:0.82em">More samples = more computation spent at test time, and often a better answer.</p>
+    </div>
+  </div>
+  <div class="fwd">Reasoning models: sample a long “thinking” text, then the answer; trained with reinforcement learning on their own samples, rewarded for correct final answers.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 4</div>
+  <h1>One vector is not enough</h1>
+</section>
+
+<section>
+  <h2>Translation with two RNNs (sequence to sequence, 2014)</h2>
+  <div data-widget="seq2seq" data-config='{"bottleneck":true,"height":330}'></div>
+  <ul style="font-size:0.82em">
+    <li>the encoder reads the sentence; its last state $\mathbf{c}$ is <b>all</b> the decoder gets</li>
+    <li>a vector of fixed size for a sentence of any length: quality drops for long sentences (Cho et al., 2014)</li>
+    <li>the decoder is a language model of the target language, conditioned on $\mathbf{c}$; trained with teacher forcing, decoded with beam search</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Fixed memory, fixed computation</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div class="box">
+      <h3>memory</h3>
+      <p style="font-size:0.84em">Everything read so far must fit in $\mathbf{h}_t$ (256 numbers for us), whatever the length. Details far back are overwritten or never stored.</p>
+      <p style="font-size:0.84em"><b>Next lecture</b>: keep all the states and let the network <b>look back</b> at the ones it needs: <b>attention</b>.</p>
+    </div>
+    <div class="box">
+      <h3>computation</h3>
+      <p style="font-size:0.84em">One step of the cell per symbol: an easy symbol and a hard one get the same amount of computation.</p>
+      <p style="font-size:0.84em">True for transformers too (lecture 10). The only way to compute more before an answer: <b>write more symbols first</b>.</p>
+    </div>
+  </div>
+  <div class="fwd">“Thinking” = generating many tokens before the answer, so that the model spends more computation on a hard question.</div>
+</section>
+
+<section>
+  <h2>Recurrence is back</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div style="font-size:0.84em">
+      <p><b>Linear</b> recurrences: no $\tanh$ between steps,
+        $$\mathbf{h}_t = A_t\, \mathbf{h}_{t-1} + B_t\, \mathbf{x}_t$$</p>
+      <ul>
+        <li>a linear recurrence can be computed for all $t$ <b>in parallel</b> (a parallel prefix scan), so training is fast; an RNN must go step by step</li>
+        <li>generation: a state of <b>constant size</b>, constant cost per token</li>
+        <li>$A_t$ depends on the input (“selective”), a learned forget gate</li>
+      </ul>
+    </div>
+    <div style="font-size:0.84em">
+      <ul>
+        <li>state-space models: S4 (2021), Mamba (2023); RWKV, linear attention, DeltaNet</li>
+        <li>today mostly in <b>hybrids</b>: most layers recurrent, a few attention layers (Jamba 2024, Nemotron-H 2025, Qwen3-Next 2025)</li>
+        <li>attention layers remember everything exactly; recurrent layers are cheap for long texts</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Summary</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.86em">
+    <div>
+      <h3>language modelling</h3>
+      <ul>
+        <li>predict the next token: labels for free; $P(\text{text}) = \prod_t P(x_t \mid x_{&lt;t})$; loss = cross-entropy</li>
+        <li>tokens: characters, words, BPE subwords (hide letters and digits)</li>
+        <li>n-grams: counting; cannot generalize to unseen contexts. Embeddings can.</li>
+      </ul>
+      <h3>generating</h3>
+      <ul>
+        <li>sample, append, repeat; temperature, top-k, top-p; beam search for one right answer</li>
+      </ul>
+    </div>
+    <div>
+      <h3>recurrent networks</h3>
+      <ul>
+        <li>$\mathbf{h}_t = f_W(\mathbf{h}_{t-1}, \mathbf{x}_t)$: one cell, shared over time, any length</li>
+        <li>training: BPTT, teacher forcing, truncation, clipping</li>
+        <li>gradient = product of Jacobians: vanishes or explodes</li>
+        <li>LSTM: additive cell state with gates, remembers longer</li>
+        <li>the limit: one fixed-size vector, fixed computation per token</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Next</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; margin-top:0.6em">
+    <div class="box"><h3>Lecture 9 (Wed, Dec 2)</h3><p>Attention: look back at every state. The transformer block.</p></div>
+    <div class="box"><h3>Lecture 10 (Wed, Dec 9)</h3><p>Transformers in practice and at scale.</p></div>
+  </div>
+</section>
+
+<section id="feedback" class="title-slide">
+  <h1>Feedback</h1>
+  <div style="display:flex; align-items:center; gap:1.5em; margin-top:0.5em">
+    <img src="../../assets/feedback-qr.svg" alt="QR code linking to tinyurl.com/mimuw-dnn-feedback" style="width:340px; height:340px; box-sizing:content-box; padding:18px; background:#fff; border-radius:8px; margin:0">
+    <div>
+      <p>Please spend a minute: your feedback helps me improve the next lecture.</p>
+      <p style="font-family:var(--mono); font-size:1.1em"><a href="https://tinyurl.com/mimuw-dnn-feedback">tinyurl.com/mimuw-dnn-feedback</a></p>
+      <p class="small">Anonymous, no login, three questions.</p>
+    </div>
+  </div>
+</section>
+
+</div></div>
+<script type="module" src="../../shared/deck.js"></script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+{
+ "config": {
+  "d": 96,
+  "layers": 3,
+  "heads": 4,
+  "ctx": 64,
+  "batch": 64,
+  "steps": 3000,
+  "dropout": 0.2,
+  "merges": 1000
+ },
+ "vocab": 1088,
+ "params": 551840,
+ "chars_per_token": 2.827003417092172,
+ "curve": [
+  {
+   "step": 0,
+   "bits_per_token": 10.120250853539789,
+   "bpc": 3.566760779861756
+  },
+  {
+   "step": 100,
+   "bits_per_token": 7.277707992856476,
+   "bpc": 2.564940712623497
+  },
+  {
+   "step": 200,
+   "bits_per_token": 6.431958966962603,
+   "bpc": 2.2668666333520893
+  },
+  {
+   "step": 300,
+   "bits_per_token": 6.2009698054982465,
+   "bpc": 2.1854572796110157
+  },
+  {
+   "step": 400,
+   "bits_per_token": 6.050610135931614,
+   "bpc": 2.1324648212179853
+  },
+  {
+   "step": 500,
+   "bits_per_token": 5.973231986623436,
+   "bpc": 2.105193822488328
+  },
+  {
+   "step": 600,
+   "bits_per_token": 5.852173725949061,
+   "bpc": 2.0625282934910296
+  },
+  {
+   "step": 700,
+   "bits_per_token": 5.817295136754804,
+   "bpc": 2.0502357539289813
+  },
+  {
+   "step": 800,
+   "bits_per_token": 5.750652017613663,
+   "bpc": 2.0267481875593063
+  },
+  {
+   "step": 900,
+   "bits_per_token": 5.702642458407742,
+   "bpc": 2.009827795435406
+  },
+  {
+   "step": 1000,
+   "bits_per_token": 5.670647816787161,
+   "bpc": 1.998551668534055
+  },
+  {
+   "step": 1100,
+   "bits_per_token": 5.634792001020731,
+   "bpc": 1.9859147172117546
+  },
+  {
+   "step": 1200,
+   "bits_per_token": 5.613034764167563,
+   "bpc": 1.978246640579158
+  },
+  {
+   "step": 1300,
+   "bits_per_token": 5.585573322518834,
+   "bpc": 1.9685681855241741
+  },
+  {
+   "step": 1400,
+   "bits_per_token": 5.585515402769386,
+   "bpc": 1.968547772404608
+  },
+  {
+   "step": 1500,
+   "bits_per_token": 5.542986704675731,
+   "bpc": 1.9535590439062458
+  },
+  {
+   "step": 1600,
+   "bits_per_token": 5.522152265503496,
+   "bpc": 1.9462161962253552
+  },
+  {
+   "step": 1700,
+   "bits_per_token": 5.5105636136416445,
+   "bpc": 1.9421319151585608
+  },
+  {
+   "step": 1800,
+   "bits_per_token": 5.496459834062073,
+   "bpc": 1.9371612075565219
+  },
+  {
+   "step": 1900,
+   "bits_per_token": 5.492369474388581,
+   "bpc": 1.9357196094508942
+  },
+  {
+   "step": 2000,
+   "bits_per_token": 5.481335797739766,
+   "bpc": 1.9318309227277877
+  },
+  {
+   "step": 2100,
+   "bits_per_token": 5.461748449851768,
+   "bpc": 1.9249275973814615
+  },
+  {
+   "step": 2200,
+   "bits_per_token": 5.462923159259696,
+   "bpc": 1.9253416095936655
+  },
+  {
+   "step": 2300,
+   "bits_per_token": 5.457977966777318,
+   "bpc": 1.923598735938627
+  },
+  {
+   "step": 2400,
+   "bits_per_token": 5.45566395523757,
+   "bpc": 1.9227831903831298
+  },
+  {
+   "step": 2500,
+   "bits_per_token": 5.440842626191284,
+   "bpc": 1.9175595910956447
+  },
+  {
+   "step": 2600,
+   "bits_per_token": 5.436059153058532,
+   "bpc": 1.9158737134817068
+  },
+  {
+   "step": 2700,
+   "bits_per_token": 5.431983255511901,
+   "bpc": 1.9144372123788738
+  },
+  {
+   "step": 2800,
+   "bits_per_token": 5.430529562415366,
+   "bpc": 1.9139248757186749
+  },
+  {
+   "step": 2900,
+   "bits_per_token": 5.428315004713538,
+   "bpc": 1.9131443814730347
+  },
+  {
+   "step": 3000,
+   "bits_per_token": 5.428618851861625,
+   "bpc": 1.9132514687484938
+  }
+ ],
+ "best_step": 2900,
+ "bits_per_token": 5.428315004713538,
+ "bpc": 1.9131443814730347,
+ "samples": [
+  "Holmes, and he has, drang to me\nstruding down to her formanticcoat. Then she sprang the part was a\nstrong man whole and softened.\n\nThe wind was a large middle-preshire, while Holmes had laid up in his\nstery and seat of a cold pre",
+  "Holmes, for he was as a considerable\nbusiness nature, and the shorts which was in the drecigable success, to\nthat there was no widding, and he was no crime to be an absolutely a hope\nuffed simple. But it was a singular details of servant"
+ ],
+ "seconds": 253.95352959632874
+}
