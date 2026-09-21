@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecture 9: Attention and the transformer</title>
+  <link rel="stylesheet" href="../../vendor/reveal/reset.css">
+  <link rel="stylesheet" href="../../vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="../../vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="../../shared/deck.css">
+  <script src="../../vendor/katex/katex.min.js"></script>
+  <script src="../../vendor/katex/contrib/auto-render.min.js"></script>
+  <style>
+    .cap { font-size: 0.64em; color: var(--fg-dim); margin-top: 0.25em; line-height: 1.3; }
+    pre.code { font-family: var(--mono); font-size: 0.56em; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.6em 0.9em; margin: 0.4em 0; line-height: 1.45; white-space: pre; color: var(--fg); box-shadow: none; width: auto; }
+    pre.code .c { color: var(--fg-dim); }
+    .sample { font-family: var(--mono); font-size: 0.56em; line-height: 1.4; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.45em 0.7em; white-space: pre-wrap; color: var(--fg); }
+    .sample-label { font-size: 0.62em; color: var(--fg-dim); margin: 0.35em 0 0.15em; }
+    .reveal .widget { font-size: 0.78em; }
+    .reveal table { font-size: 0.8em; }
+    .tbl td.num, .tbl th.num { text-align: right; font-family: var(--mono); }
+    .tbl th.num { font-family: var(--sans); }
+    .fwd { border-left: 4px solid var(--purple); padding: 0.2em 0.8em; background: var(--bg-2); margin-top: 0.6em; font-size: 0.82em; }
+    .fwd::before { content: "Lecture 13 (reasoning models)  "; font-weight: 600; color: var(--purple); }
+    .fwd10 { border-left: 4px solid var(--blue); padding: 0.2em 0.8em; background: var(--bg-2); margin-top: 0.6em; font-size: 0.82em; }
+    .fwd10::before { content: "Lecture 10  "; font-weight: 600; color: var(--blue); }
+    .imgrow { display: flex; gap: 1.2em; justify-content: center; align-items: flex-start; }
+    .imgrow figure { margin: 0; text-align: center; }
+    .imgrow img { width: 230px; height: 230px; image-rendering: pixelated; border-radius: 6px; margin: 0; }
+    .perm { display: flex; flex-direction: column; align-items: center; gap: 0.3em; }
+    .perm .row { display: flex; gap: 0.6em; }
+    .perm span { width: 4.6em; text-align: center; font-size: 0.85em; }
+    .perm i { display: block; width: 4.6em; height: 1.4em; border-radius: 5px; margin: 0 0; }
+    .imgrow figcaption { font-size: 0.6em; color: var(--fg-dim); margin-top: 0.2em; }
+  </style>
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ -->
+<section class="title-slide">
+  <h1>Lecture 9<br>Attention and the transformer</h1>
+  <p class="subtitle">look back at every earlier state</p>
+  <p class="subtitle">Deep Neural Networks · University of Warsaw · 2026/27</p>
+  <p class="small interactive-only" style="margin-top:1.5em"><a href="../../pdf/09-attention.pdf">PDF version</a> (light, for printing)</p>
+</section>
+
+<section>
+  <h2>Today in one sentence</h2>
+  <div class="box key" style="font-size:1.0em; line-height:1.4; margin-top:0.6em; padding:0.6em 1.1em">
+    Don’t squeeze the past.<br>
+    Keep <b>all</b> the earlier states.<br>
+    Let every step <b>choose where to look</b>.
+  </div>
+  <div class="sample-label">Written by our transformer (365k parameters, the same book and training budget as last week’s LSTM), starting from “Holmes”:</div>
+  <div class="sample" style="font-size:0.6em">Holmes, and we shall the remark away down.”
+
+Hum! “I saw that I could see you, Watson, and there is the details that
+which I knew to see you. I see that I duty my did not heard it has
+been entered in the matter of the criminal side. How did not l</div>
+  <div class="cols c-3" style="margin-top:0.6em; font-size:0.9em">
+    <div class="box"><h3>1 · attention</h3><p class="small" style="font-size:0.88em">a soft lookup in a table of states; queries, keys, values</p></div>
+    <div class="box"><h3>2 · the transformer</h3><p class="small" style="font-size:0.88em">self-attention, the causal mask, positions, the block</p></div>
+    <div class="box"><h3>3 · what it learns</h3><p class="small" style="font-size:0.88em">heads in our model; induction heads; learning from the prompt</p></div>
+  </div>
+  <p class="credit">Training text: A. Conan Doyle, <i>The Adventures of Sherlock Holmes</i> (1892), Project Gutenberg, public domain.</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Recap</div>
+  <h1>Language models, from lecture 8</h1>
+</section>
+
+<section>
+  <h2>How a language model sees text</h2>
+  <div data-widget="textpipe" data-config='{"tokens":"../../assets/lecture09/data/tokens","text":"Holmes said, “I have no"}'></div>
+  <ul style="font-size:0.78em; margin-top:0.1em">
+    <li><b>tokens</b>: our BPE of lecture 8, 1000 merges: 1088 tokens, 2.8 characters each (0 merges = characters)</li>
+    <li><b>unembedding</b>: a linear layer $d \to$ vocabulary, one score (logit) per token; lecture 8’s $W_{hy}\mathbf{h}_t + \mathbf{b}_y$ under a new name</li>
+    <li>trained to predict the next token at every position: $P(\text{text}) = \prod_t P(x_t \mid x_{&lt;t})$, loss = cross-entropy</li>
+  </ul>
+  <p class="credit">The model here: a small transformer trained on these tokens of our book (<code>experiments/token_transformer.py</code>; 552k parameters, 1.91 bits per character, like the character transformer later today).</p>
+</section>
+
+<section>
+  <h2>Generating text is a loop</h2>
+  <div data-widget="genloop" data-config='{"prefix":"Holmes","steps":9,"seed":5,"step":0}'></div>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.76em; margin-top:0.2em">
+    <div class="box"><b>generating</b> $n$ tokens = $n$ runs of the model, <b>one after another</b>: each run needs the token picked by the previous one, which is <b>fed back in</b> as input</div>
+    <div class="box"><b>training</b> is different: the whole text is known (teacher forcing), so all next-token predictions can be computed at once, if the model allows it</div>
+  </div>
+</section>
+
+<section>
+  <h2>The limit of last lecture: one vector</h2>
+  <div data-widget="seq2seq" data-config='{"bottleneck":true,"height":300}'></div>
+  <ul style="font-size:0.8em">
+    <li>everything read so far must fit in a fixed-size state $\mathbf{c}$, for a sentence of any length</li>
+    <li>today: keep <b>all</b> the encoder states $\mathbf{h}_1, \dots, \mathbf{h}_n$ and let each decoder step look at the ones it needs</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 1</div>
+  <h1>Attention</h1>
+</section>
+
+<section>
+  <h2>A soft dictionary lookup</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.4em; font-size:0.84em; align-items:stretch">
+    <div class="box" style="display:flex; flex-direction:column">
+      <h3>dictionary (hard)</h3>
+      <p>keys and values: <code>{"never": v₁, "wrong": v₂, …}</code></p>
+      <p>a query matches <b>one</b> key exactly → its value</p>
+      <p>not differentiable: a small change of the query changes nothing, or everything</p>
+      <svg viewBox="0 0 480 178" style="width:100%; max-width:480px; display:block; margin:auto auto 0; padding-top:0.4em; font-family:Inter, Arial, sans-serif">
+      <line x1="20" y1="118" x2="444" y2="118" stroke="#3a3f4b" stroke-width="1.5"/>
+      <text x="60.0" y="111.0" fill="#9aa1ae" font-size="15" text-anchor="middle">0%</text>
+      <text x="60.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">never</text>
+      <rect x="111" y="34.0" width="70" height="84.0" rx="3" fill="#f2b134"/>
+      <text x="146.0" y="27.0" fill="#9aa1ae" font-size="15" text-anchor="middle">100%</text>
+      <text x="146.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">wrong</text>
+      <text x="232.0" y="111.0" fill="#9aa1ae" font-size="15" text-anchor="middle">0%</text>
+      <text x="232.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">right</text>
+      <text x="318.0" y="111.0" fill="#9aa1ae" font-size="15" text-anchor="middle">0%</text>
+      <text x="318.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">said</text>
+      <text x="404.0" y="111.0" fill="#9aa1ae" font-size="15" text-anchor="middle">0%</text>
+      <text x="404.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">Holmes</text>
+      <text x="20" y="170" fill="#e7e9ee" font-size="17">output = v₂ (the value of “wrong”)</text>
+      </svg>
+    </div>
+    <div class="box" style="display:flex; flex-direction:column">
+      <h3>attention (soft)</h3>
+      <p>a <b>similarity</b> of the query to every key</p>
+      <p>softmax → weights; output = <b>weighted average</b> of all the values</p>
+      <p>differentiable in the query, the keys and the values: trained by gradient descent like everything else</p>
+      <svg viewBox="0 0 480 178" style="width:100%; max-width:480px; display:block; margin:auto auto 0; padding-top:0.4em; font-family:Inter, Arial, sans-serif">
+      <line x1="20" y1="118" x2="444" y2="118" stroke="#3a3f4b" stroke-width="1.5"/>
+      <rect x="25" y="107.9" width="70" height="10.1" rx="3" fill="#5ab0ff"/>
+      <text x="60.0" y="100.9" fill="#9aa1ae" font-size="15" text-anchor="middle">12%</text>
+      <text x="60.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">never</text>
+      <rect x="111" y="69.3" width="70" height="48.7" rx="3" fill="#f2b134"/>
+      <text x="146.0" y="62.3" fill="#9aa1ae" font-size="15" text-anchor="middle">58%</text>
+      <text x="146.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">wrong</text>
+      <rect x="197" y="102.9" width="70" height="15.1" rx="3" fill="#5ab0ff"/>
+      <text x="232.0" y="95.9" fill="#9aa1ae" font-size="15" text-anchor="middle">18%</text>
+      <text x="232.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">right</text>
+      <rect x="283" y="112.1" width="70" height="5.9" rx="3" fill="#5ab0ff"/>
+      <text x="318.0" y="105.1" fill="#9aa1ae" font-size="15" text-anchor="middle">7%</text>
+      <text x="318.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">said</text>
+      <rect x="369" y="113.8" width="70" height="4.2" rx="3" fill="#5ab0ff"/>
+      <text x="404.0" y="106.8" fill="#9aa1ae" font-size="15" text-anchor="middle">5%</text>
+      <text x="404.0" y="138" fill="#e7e9ee" font-size="15" text-anchor="middle" font-family="var(--mono), monospace">Holmes</text>
+      <text x="20" y="170" fill="#e7e9ee" font-size="17">output = 0.12 v₁ + 0.58 v₂ + 0.18 v₃ + 0.07 v₄ + 0.05 v₅</text>
+      </svg>
+    </div>
+  </div>
+  <p style="font-size:0.84em; margin-top:0.6em">One sharp weight (≈100%) behaves like the hard lookup; flat weights average everything.</p>
+</section>
+
+<section>
+  <h2>Attention in three steps</h2>
+  <div class="cols" style="grid-template-columns: 0.9fr 2fr; gap:1em">
+    <div style="font-size:0.78em">
+      <p>query $\mathbf{q}$; keys $\mathbf{k}_1, \dots, \mathbf{k}_n$; values $\mathbf{v}_1, \dots, \mathbf{v}_n$</p>
+      <ol>
+        <li>scores $e_i = \mathbf{q}^\top \mathbf{k}_i$</li>
+        <li>weights $\alpha = \mathrm{softmax}(e)$</li>
+        <li>output $\displaystyle \sum_i \alpha_i \mathbf{v}_i$</li>
+      </ol>
+      <p class="small">dot product = similarity of directions (times lengths)</p>
+    </div>
+    <div data-widget="attn2d" data-config='{"width":900}'></div>
+  </div>
+</section>
+
+<section>
+  <h2>Look back at every encoder state (2014)</h2>
+  <div data-widget="seq2seq" data-config='{"bottleneck":false,"height":340,"attention":{"step":1,"weights":[0.04,0.06,0.78,0.08,0.04]}}'></div>
+  <ul style="font-size:0.8em">
+    <li>the attention we just saw: at each decoder step the decoder state is the query, the encoder states are the keys and the values</li>
+    <li>writing “nigdy”, the decoder looks mostly at “never”; the weights are computed, not given, and learned end to end</li>
+  </ul>
+  <p class="credit">Weights in this figure are illustrative. Measured weights of a trained model: in a few slides.</p>
+</section>
+
+<section>
+  <h2>Queries, keys and values</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.84em">
+    <div>
+      <p>In the translation example all three come from states: $\mathbf{q}$ from the decoder, $\mathbf{k}_i = \mathbf{v}_i = \mathbf{h}_i$ from the encoder.</p>
+      <p>More flexible: three <b>learned linear maps</b> of the states,
+      $$\mathbf{q} = W_Q\, \mathbf{s}, \qquad \mathbf{k}_i = W_K\, \mathbf{h}_i, \qquad \mathbf{v}_i = W_V\, \mathbf{h}_i$$</p>
+      <p>Then as before, with the scores divided by $\sqrt{d}$ ($d$ = length of $\mathbf{q}$ and $\mathbf{k}_i$; next slide: why):
+      $$\alpha = \mathrm{softmax}\!\left(\frac{\mathbf{q}^\top\mathbf{k}_i}{\sqrt{d}}\right), \qquad \mathbf{y} = \sum_i \alpha_i\, \mathbf{v}_i$$</p>
+    </div>
+    <div>
+      <ul>
+        <li><b>query</b>: what this position is looking for</li>
+        <li><b>key</b>: what a position offers, to be matched</li>
+        <li><b>value</b>: what a position hands over when chosen</li>
+      </ul>
+      <p class="small">Separate maps let “how to find a token” differ from “what to take from it”: e.g. find the previous occurrence of a name by its spelling, take its meaning.</p>
+    </div>
+  </div>
+</section>
+
+<section class="optional">
+  <h2>Why divide the scores by $\sqrt{d}$ <span class="optional-badge">optional</span></h2>
+  <div class="cols" style="grid-template-columns: 1.1fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/charts.json","x":"scale.d","xlog":true,"xticks":[2,8,32,128,512,2048],"xlabel":"dimension d of queries and keys (log scale)","ylabel":"largest of 16 weights (mean)","yfmt":"pct","ymin":0,"ymax":1,"width":640,"height":400,"endLabels":false,"series":[{"key":"scale.raw_max","label":"softmax(q·k)","color":"#ff6b6b"},{"key":"scale.scaled_max","label":"softmax(q·k / √d)","color":"#5fd38d"},{"key":"scale.uniform","label":"uniform (1/16)","color":"#9aa1ae","dash":true}]}'></div>
+    <div style="font-size:0.8em">
+      <p>random $\mathbf{q}, \mathbf{k}$ with independent entries of variance 1:
+        $$\mathrm{Var}(\mathbf{q}^\top\mathbf{k}) = d$$</p>
+      <ul>
+        <li>large $d$: scores far apart, softmax ≈ one-hot: <b>saturated</b>, gradients ≈ 0 (as with saturated sigmoids)</li>
+        <li>divide by $\sqrt{d}$: variance 1 for every $d$
+          $$\mathrm{softmax}\!\left(\frac{\mathbf{q}^\top\mathbf{k}_i}{\sqrt{d}}\right)$$</li>
+        <li>“scaled dot-product attention” (Vaswani et al., 2017)</li>
+      </ul>
+    </div>
+  </div>
+  <p class="credit">Our computation, 16 keys, 2,000 random draws per d (experiments/lecture09_charts.py).</p>
+</section>
+
+<section>
+  <h2>Attention removes the bottleneck: measured</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/charts.json","x":"reverse.length","xlabel":"length of the string","ylabel":"strings reversed exactly","yfmt":"pct","ymin":0,"ymax":1,"width":660,"height":400,"endLabels":false,"series":[{"key":"reverse.plain","label":"last state only","color":"#ff6b6b"},{"key":"reverse.attention","label":"with attention","color":"#5fd38d"}]}'></div>
+    <div style="font-size:0.78em">
+      <p>Task: read random letters (all different), write them <b>reversed</b>: <span style="font-family:var(--mono)">dkqab → baqkd</span></p>
+      <ul>
+        <li>two encoder–decoder GRUs, same size (hidden 128), same training (4,000 steps, lengths 1–40)</li>
+        <li>only difference: the decoder sees the last encoder state only, or attends to all of them (query = decoder state, keys = values = encoder states)</li>
+        <li>last state only: 72% exact at length 10, 1% at 20, none from 25 on; with attention: <b>100% at every length</b> up to 40</li>
+      </ul>
+      <div class="box"><b>a bigger state</b> only moves the drop to longer strings: the state has a <b>fixed size</b>, while a string of length $n$ carries about 5 bits per letter. With attention the memory <b>grows with $n$</b>: one encoder state per letter.</div>
+    </div>
+  </div>
+  <p class="credit">experiments/seq2seq_reverse.py; letters of a string all different (48 to choose from); 500 test strings per length, greedy decoding.</p>
+</section>
+
+<section>
+  <h2>Where the decoder looked</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1em">
+    <div data-widget="attnmap" data-config='{"src":"../../assets/lecture09/data/seq2seq_reverse.json","path":"example.weights","rows":"example.output","cols":"example.source","cell":30,"rowTitle":"output (written)","colTitle":"input (read)"}'></div>
+    <div style="font-size:0.82em">
+      <ul>
+        <li>one row per output letter: the attention weights over the input letters</li>
+        <li>an <b>anti-diagonal</b>, shifted by one: the decoder looks up the letter it has <b>just written</b>; the encoder state there has also read the letter before it, the next one to write</li>
+        <li>nobody told the network to align; it is the cheapest way to lower the loss</li>
+        <li>in translation the same picture shows the word alignment between the languages (Bahdanau et al., 2014, Fig. 3)</li>
+      </ul>
+    </div>
+  </div>
+  <p class="credit">Attention weights of our trained model on one test string (experiments/seq2seq_reverse.py).</p>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 2</div>
+  <h1>Self-attention and the transformer</h1>
+</section>
+
+<section>
+  <h2>Drop the recurrence: “Attention is all you need” (2017)</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.82em">
+    <div>
+      <p><b>Self</b>-attention: the queries, keys and values all come from the same sequence. Every position asks every position:</p>
+      $$\mathbf{q}_t = W_Q \mathbf{x}_t,\quad \mathbf{k}_t = W_K \mathbf{x}_t,\quad \mathbf{v}_t = W_V \mathbf{x}_t$$
+      $$\mathbf{y}_t = \sum_s \alpha_{ts}\, \mathbf{v}_s, \qquad \alpha_{t\cdot} = \mathrm{softmax}_s\!\left(\frac{\mathbf{q}_t^\top \mathbf{k}_s}{\sqrt{d}}\right)$$
+    </div>
+    <div>
+      <ul>
+        <li>no state carried from step to step: position $t$ reaches position $s$ in <b>one</b> step, however far apart</li>
+        <li>the same $W_Q, W_K, W_V$ at every position (weight sharing, as in an RNN or a convolution)</li>
+        <li>Vaswani et al. (2017): translation with attention only; today the basis of GPT, Claude, Gemini, Llama, …</li>
+      </ul>
+    </div>
+  </div>
+  <div data-widget="rnnvsattn" data-config='{"width":1180}'></div>
+</section>
+
+<section>
+  <h2>Self-attention in matrix form</h2>
+  <div class="cols" style="grid-template-columns: 1.05fr 1fr; gap:1.2em; font-size:0.82em">
+    <div>
+      <p>The sequence as a matrix $X \in \mathbb{R}^{n \times d}$ (one row per token):</p>
+      $$\begin{aligned} Q &= X W_Q, \quad K = X W_K, \quad V = X W_V \\ \mathrm{Attn}(X) &= \mathrm{softmax}\!\left(\frac{Q K^\top}{\sqrt{d}}\right) V \end{aligned}$$
+      <p class="small">softmax applied to each row; $W_Q, W_K, W_V \in \mathbb{R}^{d \times d}$ (rows instead of columns, so the maps multiply from the right)</p>
+    </div>
+    <div>
+      <table class="tbl">
+        <tr><th></th><th>shape</th></tr>
+        <tr><td>$X$, $Q$, $K$, $V$</td><td class="num">n × d</td></tr>
+        <tr><td>$QK^\top$: all scores</td><td class="num">n × n</td></tr>
+        <tr><td>weights (each row sums to 1)</td><td class="num">n × n</td></tr>
+        <tr><td>output</td><td class="num">n × d</td></tr>
+      </table>
+      <p class="small">Three matrix multiplications: fast on a GPU, for all positions at once.</p>
+    </div>
+  </div>
+  <div data-widget="attnshapes" data-config='{"n":6,"d":4,"cell":24}'></div>
+</section>
+
+<section>
+  <h2>Compared with a convolution (lecture 6)</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.84em">
+    <div class="box">
+      <h3>convolution</h3>
+      <ul>
+        <li>mixes a <b>fixed window</b> of neighbours</li>
+        <li>the weights are parameters: the <b>same</b> for every input</li>
+        <li>far-away positions: only through many layers</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>self-attention</h3>
+      <ul>
+        <li>mixes <b>all</b> positions</li>
+        <li>the weights $\alpha_{ts}$ are <b>computed from the input</b>: different for every sentence</li>
+        <li>parameters: only $W_Q, W_K, W_V$; their number does not depend on $n$</li>
+      </ul>
+    </div>
+  </div>
+  <p style="font-size:0.82em; margin-top:0.5em">Price: $n^2$ weights per layer and head, instead of $n \cdot$ (window size).</p>
+</section>
+
+<section>
+  <h2>Without positions, word order is invisible</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.84em">
+    <div>
+      <p>Permute the input rows (matrix $P$): every score is permuted along, so
+        $$\mathrm{Attn}(PX) = P\,\mathrm{Attn}(X)$$</p>
+      <p>“Holmes saw Watson” and “Watson saw Holmes” give the <b>same</b> vectors, only listed in another order: self-attention treats its input as a <b>set</b>.</p>
+    </div>
+    <div>
+      <ul>
+        <li>an RNN knows the order from the order of its steps</li>
+        <li>a convolution from the position of its window</li>
+        <li>self-attention needs the position <b>added to the input</b> (Part 3 below)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; margin-top:0.8em">
+    <div class="perm"><div class="row"><span>Holmes</span><span>saw</span><span>Watson</span></div><div class="row"><i style="background:#ff6b6b"></i><i style="background:#5fd38d"></i><i style="background:#5ab0ff"></i></div></div>
+    <div class="perm"><div class="row"><span>Watson</span><span>saw</span><span>Holmes</span></div><div class="row"><i style="background:#5ab0ff"></i><i style="background:#5fd38d"></i><i style="background:#ff6b6b"></i></div></div>
+  </div>
+  <p class="cap" style="text-align:center">Output vectors of self-attention without positions (colours): the same three vectors, permuted with the words. “Holmes” gets the same vector as subject and as object.</p>
+</section>
+
+<section>
+  <h2>The causal mask: no peeking at the future</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1em">
+    <div data-widget="attnmap" data-config='{"model":"../../assets/lecture09/data/transformer","text":"Holmes saw Watson","layer":2,"head":2,"mask":true,"cell":27,"rowTitle":"query (position t)","colTitle":"key (position s)"}'></div>
+    <div style="font-size:0.8em">
+      <ul>
+        <li>a language model predicts $x_{t+1}$ from $x_1, \dots, x_t$: position $t$ must not see later positions</li>
+        <li>set the scores above the diagonal to $-\infty$ before the softmax: their weights become exactly 0</li>
+        <li>then <b>one</b> forward pass computes all $n$ next-token predictions, each from its own prefix: training on a whole text in parallel (an RNN goes step by step)</li>
+      </ul>
+      <p class="small">Weights of one head of our transformer on this text (layer 3, head 3). It looks mostly at <b>spaces</b>, the start of the current word, and never to the right of the diagonal.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Without the mask: a trivial solution</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em; align-items:start">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/no_mask.json","x":"curve.step","xlabel":"training step","ylabel":"validation loss (bits per char)","ymin":0,"ymax":7,"width":600,"height":250,"endLabels":false,"series":[{"key":"curve.mask","label":"with the causal mask","color":"#5fd38d"},{"key":"curve.no_mask","label":"without the mask","color":"#ff6b6b"}]}'></div>
+    <div data-widget="attnmap" data-config='{"src":"../../assets/lecture09/data/no_mask.json","path":"example.weights","rows":"=Holmes saw Watson","cols":"=Holmes saw Watson","cell":15,"rowTitle":"query (position t)","colTitle":"key (position s)"}'></div>
+  </div>
+  <ul style="font-size:0.74em; margin-top:0.2em">
+    <li>position $t$ sees $x_{t+1}$, its answer: one head (layer 1, head 3, right) looks <b>exactly one position ahead</b></li>
+    <li>0.03 bits/char after 200 steps (masked: 1.92 after 4,000), but <b>3.7</b> at the window’s last position: nothing to copy</li>
+  </ul>
+  <div class="sample-label">Generating from “Holmes” (the next character does not exist yet):</div>
+  <div class="sample" style="font-size:0.6em">Holmesmeloemllmellmelmmelsellemllelllmllllmloelmlseloemllollmlselllmelssmlmellllllllolllllmellmell</div>
+  <p class="credit">experiments/no_mask.py: our character transformer, 1,000 steps without the mask; the green curve is the first 1,000 of the 4,000 steps of the masked model.</p>
+</section>
+
+<section>
+  <h2>How much attention costs</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div>
+      <table class="tbl">
+        <tr><th>context $n$ (tokens)</th><th class="num">weights per head, per layer</th></tr>
+        <tr><td>128 (our model)</td><td class="num">16 thousand</td></tr>
+        <tr><td>4,096</td><td class="num">17 million</td></tr>
+        <tr><td>128,000</td><td class="num">16 billion</td></tr>
+        <tr><td>1,000,000</td><td class="num">10¹²</td></tr>
+      </table>
+    </div>
+    <div style="font-size:0.8em">
+      <ul>
+        <li>time and memory grow as $n^2$: twice the context, four times the attention cost</li>
+        <li>an RNN: $n$ steps, a state of fixed size</li>
+        <li>in exchange: any two positions are <b>one step</b> apart (an RNN: up to $n$ steps, through a product of Jacobians)</li>
+      </ul>
+      <p class="small">Long contexts in practice (memory-efficient kernels, caching, sparse and linear attention): lecture 10.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 3</div>
+  <h1>Positions</h1>
+</section>
+
+<section>
+  <h2>Learned position embeddings</h2>
+  <div class="cols" style="grid-template-columns: 1.1fr 1fr; gap:1.2em; font-size:0.82em">
+    <div>
+      <p>A second embedding table, indexed by the <b>position</b>:
+        $$\mathbf{x}_t = E[\text{token}_t] + P[t]$$</p>
+      <ul>
+        <li>$P$: one learned vector per position, (context length) × $d$; ours 128 × 96, GPT-2 1,024 × 768</li>
+        <li>added, not concatenated: $d$ is large enough for the model to keep them apart</li>
+        <li>simple, works well; but no vector beyond the trained context, and the last positions are seen rarely in training</li>
+      </ul>
+    </div>
+    <div>
+      <div data-widget="attnmap" data-config='{"src":"../../assets/lecture09/data/charts.json","path":"possim","value":"cos","rows":"possim_labels","cols":"possim_labels","cell":3,"width":480,"rowTitle":"position t","colTitle":"position s (0 … 127)"}'></div>
+      <p class="cap">Our trained model: cosine similarity of $P[t]$ and $P[s]$ (bright = similar, negative values dark). Nobody told it that position 40 is close to 41: neighbouring positions end up similar (cosine ≈ 0.45 for $t \pm 1$ around position 40), distant ones dissimilar or opposite.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Sinusoidal positions: a clock with many hands</h2>
+  <div data-widget="posclock" data-config='{"N":100,"d":32,"pairs":[0,4,8,12],"t":10,"k":5}'></div>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.78em; margin-top:0.3em">
+    <div>
+      <ul>
+        <li>one pair of dimensions $(\sin \omega t, \cos \omega t)$ = a point on a circle: a <b>hand</b> at angle $\omega t$</li>
+        <li>each pair turns at its own speed $\omega_i$: <b>fast</b> hands tell neighbours apart, <b>slow</b> hands tell distant positions apart (seconds, minutes, hours)</li>
+        <li>one hand alone repeats after a turn; all of them together give every $t$ its own reading</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li>moving by $k$ positions turns each hand by $\omega_i k$, <b>whatever $t$ is</b>: a fixed rotation
+          $$\begin{pmatrix} \sin \omega(t{+}k) \\ \cos \omega(t{+}k) \end{pmatrix} = \begin{pmatrix} \cos \omega k & \sin \omega k \\ -\sin \omega k & \cos \omega k \end{pmatrix} \begin{pmatrix} \sin \omega t \\ \cos \omega t \end{pmatrix}$$</li>
+        <li>so $\mathrm{PE}(t)^\top \mathrm{PE}(s) = \sum_i \cos\big(\omega_i (t - s)\big)$ depends only on the <b>offset</b> $t - s$</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Sinusoidal position encoding (Vaswani et al., 2017)</h2>
+  <div data-widget="posenc" data-config='{"width":1120}'></div>
+  <p style="font-size:0.78em">$\mathrm{PE}(t)_{2i} = \sin(t / N^{2i/d}),\ \mathrm{PE}(t)_{2i+1} = \cos(t / N^{2i/d})$: a fixed formula, no parameters, defined for every $t$. Pairs of dimensions rotate with $t$ at different speeds, like the hands of a clock; the dot product of two encodings depends only on their <b>offset</b>.</p>
+</section>
+
+<section>
+  <h2>Why not just the number $t$? A toy problem</h2>
+  <svg viewBox="0 0 1180 160" style="width:100%; display:block; margin:0.1em 0 0.3em; font-family:Inter, Arial, sans-serif">
+    <image href="../../assets/lecture09/posenc/target.png" x="0" y="10" width="128" height="128" style="image-rendering:pixelated"/>
+    <circle cx="36.5" cy="64.5" r="6" fill="none" stroke="#ff6b6b" stroke-width="2.5"/>
+    <text x="64" y="155" fill="#9aa1ae" font-size="13" text-anchor="middle">one pixel of the image</text>
+    <line x1="140" y1="74" x2="232" y2="74" stroke="#9aa1ae" stroke-width="2" marker-end="url(#toy-arr)"/>
+    <text x="186" y="62" fill="#e7e9ee" font-size="17" text-anchor="middle">(x, y)</text>
+    <text x="186" y="96" fill="#9aa1ae" font-size="14" text-anchor="middle">(0.28, 0.42)</text>
+    <rect x="240" y="8" width="474" height="132" rx="8" fill="#1e2128" stroke="#f2b134" stroke-width="2"/>
+    <text x="256" y="32" fill="#f2b134" font-size="16">the input, three ways (the only difference)</text>
+    <text x="256" y="62" fill="#e7e9ee" font-size="15"><tspan font-weight="600">raw</tspan>: x and y themselves, 2 numbers</text>
+    <text x="256" y="91" fill="#e7e9ee" font-size="15"><tspan font-weight="600">sinusoidal</tspan>: sin(2ᵏπx), cos(2ᵏπx), same for y, k = 0…7: 32 numbers</text>
+    <text x="256" y="120" fill="#e7e9ee" font-size="15"><tspan font-weight="600">learned</tspan>: a table row for x and one for y, 2 × 16 numbers</text>
+    <line x1="718" y1="74" x2="776" y2="74" stroke="#9aa1ae" stroke-width="2" marker-end="url(#toy-arr)"/>
+    <rect x="784" y="38" width="150" height="72" rx="8" fill="#1e2128" stroke="#b28dff" stroke-width="2"/>
+    <text x="859" y="68" fill="#b28dff" font-size="18" text-anchor="middle">MLP</text>
+    <text x="859" y="92" fill="#9aa1ae" font-size="14" text-anchor="middle">3 × 256, ReLU</text>
+    <line x1="938" y1="74" x2="986" y2="74" stroke="#9aa1ae" stroke-width="2" marker-end="url(#toy-arr)"/>
+    <rect x="994" y="44" width="60" height="60" rx="6" fill="rgb(131,108,45)" stroke="#3a3f4b"/>
+    <text x="1066" y="68" fill="#e7e9ee" font-size="17">(r, g, b)</text>
+    <text x="1066" y="90" fill="#9aa1ae" font-size="14">its colour</text>
+    <text x="1180" y="155" fill="#9aa1ae" font-size="13" text-anchor="end">trained on all 128 × 128 pixels: squared error to the true colour</text>
+    <defs><marker id="toy-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa1ae"/></marker></defs>
+  </svg>
+  <div class="imgrow">
+    <figure><img style="width:180px; height:180px" src="../../assets/lecture09/posenc/target.png" alt="target image"><figcaption>the image (128 × 128)</figcaption></figure>
+    <figure><img style="width:180px; height:180px" src="../../assets/lecture09/posenc/raw.png" alt="raw coordinates"><figcaption>input $(x, y)$: 22.8 dB</figcaption></figure>
+    <figure><img style="width:180px; height:180px" src="../../assets/lecture09/posenc/sinusoidal.png" alt="sinusoidal features"><figcaption>sinusoidal features: 41.0 dB</figcaption></figure>
+    <figure><img style="width:180px; height:180px" src="../../assets/lecture09/posenc/learned.png" alt="learned embeddings"><figcaption>learned per-coordinate embeddings: 33.8 dB</figcaption></figure>
+  </div>
+  <ul style="font-size:0.78em; margin-top:0.4em">
+    <li>task: memorize <b>one</b> image; the same MLP and training each time, only the input changes</li>
+    <li>from raw coordinates the network learns only a blurred image: an MLP fits slowly varying functions first (“spectral bias”), and a single number makes neighbouring positions almost identical inputs</li>
+    <li>sinusoids of many frequencies make nearby positions distinguishable; the same reason for positions in a sequence</li>
+  </ul>
+  <p class="credit">experiments/posenc_image.py (an exam task in earlier years). Image: Chelsea the cat, scikit-image sample data, CC0. PSNR: higher is better.</p>
+</section>
+
+<section class="optional">
+  <h2>Rotary position embeddings (RoPE) <span class="optional-badge">optional</span></h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.82em">
+    <div>
+      <ul>
+        <li>nothing is added to the input; instead, rotate each pair of coordinates of $\mathbf{q}_t$ and $\mathbf{k}_t$ by the angle $t\,\theta_i$ (the sinusoidal speeds)</li>
+        <li>rotations preserve dot products up to the angle between them, so
+          $$\mathbf{q}_t^\top \mathbf{k}_s \text{ depends on } t - s$$
+          the score knows the <b>relative</b> position</li>
+      </ul>
+    </div>
+    <div>
+      <ul>
+        <li>Su et al. (2021); used by Llama, Qwen, Mistral, Gemma, most current open models</li>
+        <li>no learned table; the context can be extended after training by rescaling the angles</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 4</div>
+  <h1>The transformer block</h1>
+</section>
+
+<section>
+  <h2>Multi-head attention: several lookups at once</h2>
+  <div style="margin-top:0.4em">
+    <svg viewBox="0 0 1180 290" style="width:100%; display:block; font-family:Inter, Arial, sans-serif">
+    <defs><marker id="mh-0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ff6b6b"/></marker><marker id="mh-1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5fd38d"/></marker><marker id="mh-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5ab0ff"/></marker><marker id="mh-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa1ae"/></marker></defs>
+    <text x="0" y="146" fill="#9aa1ae" font-size="15">one position,</text><text x="0" y="166" fill="#9aa1ae" font-size="15">three heads</text>
+    <rect x="143" y="125" width="124" height="40" rx="6" fill="#272b34" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="205" y="152" fill="#e7e9ee" font-size="20" text-anchor="middle" font-family="var(--mono), monospace">Holmes</text>
+    <rect x="293" y="125" width="124" height="40" rx="6" fill="#272b34" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="355" y="152" fill="#e7e9ee" font-size="20" text-anchor="middle" font-family="var(--mono), monospace">saw</text>
+    <rect x="443" y="125" width="124" height="40" rx="6" fill="#272b34" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="505" y="152" fill="#e7e9ee" font-size="20" text-anchor="middle" font-family="var(--mono), monospace">Watson</text>
+    <rect x="593" y="125" width="124" height="40" rx="6" fill="#272b34" stroke="#3a3f4b" stroke-width="1"/>
+    <text x="655" y="152" fill="#e7e9ee" font-size="20" text-anchor="middle" font-family="var(--mono), monospace">because</text>
+    <rect x="743" y="125" width="124" height="40" rx="6" fill="#272b34" stroke="#f2b134" stroke-width="2.5"/>
+    <text x="805" y="152" fill="#f2b134" font-size="20" text-anchor="middle" font-family="var(--mono), monospace">he</text>
+    <path d="M785,122 C785,82 641,82 641,124" fill="none" stroke="#ff6b6b" stroke-width="2.5" marker-end="url(#mh-0)"/>
+    <rect x="905" y="40" width="14" height="14" rx="3" fill="#ff6b6b"/><text x="927" y="52" fill="#e7e9ee" font-size="15">head 1: the previous word</text>
+    <path d="M805,122 C805,22 205,22 205,124" fill="none" stroke="#5fd38d" stroke-width="2.5" marker-end="url(#mh-1)"/>
+    <rect x="905" y="70" width="14" height="14" rx="3" fill="#5fd38d"/><text x="927" y="82" fill="#e7e9ee" font-size="15">head 2: who is “he”?</text>
+    <path d="M825,122 C825,50 369,50 369,124" fill="none" stroke="#5ab0ff" stroke-width="2.5" marker-end="url(#mh-2)"/>
+    <rect x="905" y="100" width="14" height="14" rx="3" fill="#5ab0ff"/><text x="927" y="112" fill="#e7e9ee" font-size="15">head 3: the verb</text>
+    <text x="189" y="212" fill="#ff6b6b" font-size="14" text-anchor="middle">head 1</text>
+    <rect x="150" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.47"/><rect x="170" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.68"/><rect x="190" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.56"/><rect x="210" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.72"/>
+    <text x="309" y="212" fill="#5fd38d" font-size="14" text-anchor="middle">head 2</text>
+    <rect x="270" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.74"/><rect x="290" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.35"/><rect x="310" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.31"/><rect x="330" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.89"/>
+    <text x="429" y="212" fill="#5ab0ff" font-size="14" text-anchor="middle">head 3</text>
+    <rect x="390" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="0.48"/><rect x="410" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="0.46"/><rect x="430" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="1.00"/><rect x="450" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="0.63"/>
+    <text x="270" y="266" fill="#9aa1ae" font-size="14" text-anchor="middle">each: its own W<tspan baseline-shift="sub" font-size="10">Q</tspan>, W<tspan baseline-shift="sub" font-size="10">K</tspan>, W<tspan baseline-shift="sub" font-size="10">V</tspan>; d/h numbers</text>
+    <line x1="482" y1="232" x2="545" y2="232" stroke="#9aa1ae" stroke-width="2" marker-end="url(#mh-g)"/>
+    <rect x="555" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.47"/><rect x="575" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.68"/><rect x="595" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.56"/><rect x="615" y="222" width="18" height="20" rx="2" fill="#ff6b6b" fill-opacity="0.72"/><rect x="635" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.74"/><rect x="655" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.35"/><rect x="675" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.31"/><rect x="695" y="222" width="18" height="20" rx="2" fill="#5fd38d" fill-opacity="0.89"/><rect x="715" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="0.48"/><rect x="735" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="0.46"/><rect x="755" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="1.00"/><rect x="775" y="222" width="18" height="20" rx="2" fill="#5ab0ff" fill-opacity="0.63"/>
+    <text x="675" y="212" fill="#9aa1ae" font-size="14" text-anchor="middle">concatenate: d numbers</text>
+    <line x1="802" y1="232" x2="905" y2="232" stroke="#9aa1ae" stroke-width="2" marker-end="url(#mh-g)"/>
+    <text x="853" y="222" fill="#e7e9ee" font-size="16" text-anchor="middle">× W<tspan baseline-shift="sub" font-size="12">O</tspan></text>
+    <rect x="915" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.88"/><rect x="935" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.61"/><rect x="955" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.73"/><rect x="975" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.36"/><rect x="995" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.73"/><rect x="1015" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.90"/><rect x="1035" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.64"/><rect x="1055" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.81"/><rect x="1075" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.75"/><rect x="1095" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.30"/><rect x="1115" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.82"/><rect x="1135" y="222" width="18" height="20" rx="2" fill="#f2b134" fill-opacity="0.69"/>
+    <text x="1035" y="212" fill="#9aa1ae" font-size="14" text-anchor="middle">mixed: the new vector for “he”</text>
+    </svg>
+  </div>
+  <ul style="font-size:0.8em; margin-top:0.6em">
+    <li>one head gives a position <b>one</b> weighted average; $h$ heads let it ask $h$ questions at once, each with its own $W_Q, W_K, W_V$</li>
+    <li>each head works in $d/h$ dimensions; concatenating gives $d$ again, and $W_O$ mixes the answers</li>
+  </ul>
+  <p class="credit">An illustration of the idea; what the heads of our model actually look at: next slide and Part 5.</p>
+</section>
+
+<section>
+  <h2>Multi-head attention</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.82em">
+    <div>
+      <p>One head gives each position <b>one</b> weighted average. A position may need several things at once: the previous character, the opening quote, the start of the word.</p>
+      <p>$h$ heads, each with its own $W_Q^{(j)}, W_K^{(j)}, W_V^{(j)} \in \mathbb{R}^{d \times d/h}$:
+      $$\mathrm{MHA}(X) = \big[\mathrm{head}_1, \dots, \mathrm{head}_h\big]\, W_O$$</p>
+    </div>
+    <div>
+      <ul>
+        <li>each head in a smaller dimension $d/h$: the same cost as one head of size $d$</li>
+        <li>concatenate the outputs ($n \times d$ again), mix them with $W_O \in \mathbb{R}^{d \times d}$</li>
+        <li>our model: $d = 96$, 4 heads of 24; GPT-2 small: $d = 768$, 12 heads of 64</li>
+      </ul>
+    </div>
+  </div>
+  <div style="display:flex; gap:0.6em; justify-content:center; margin-top:0.2em">
+    <div data-widget="attnmap" data-config='{"model":"../../assets/lecture09/data/transformer","text":"Holmes saw Watson.","layer":0,"head":0,"width":290,"cell":14,"colTitle":"head 1: a few back"}'></div><div data-widget="attnmap" data-config='{"model":"../../assets/lecture09/data/transformer","text":"Holmes saw Watson.","layer":0,"head":1,"width":290,"cell":14,"colTitle":"head 2: previous character"}'></div><div data-widget="attnmap" data-config='{"model":"../../assets/lecture09/data/transformer","text":"Holmes saw Watson.","layer":0,"head":2,"width":290,"cell":14,"colTitle":"head 3: far back"}'></div><div data-widget="attnmap" data-config='{"model":"../../assets/lecture09/data/transformer","text":"Holmes saw Watson.","layer":0,"head":3,"width":290,"cell":14,"colTitle":"head 4: two back"}'></div>
+  </div>
+  <p class="cap" style="text-align:center">The four heads of layer 1 of our transformer on the same text, computed in parallel. Head 3 looks for the last line break (none in this short text, so it spreads). More in Part 5.</p>
+</section>
+
+<section>
+  <h2>The block: attention, then an MLP, on a residual stream</h2>
+  <div class="cols" style="grid-template-columns: 0.9fr 1.1fr; gap:1em">
+    <svg viewBox="0 0 440 500" style="width:100%; height:auto; max-height:560px; font-family:Inter, Arial, sans-serif">
+      <defs><marker id="bk-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa1ae"/></marker></defs>
+      <line x1="120" y1="485" x2="120" y2="22" stroke="#5ab0ff" stroke-width="6" marker-end="url(#bk-a)"/>
+      <text x="120" y="498" fill="#5ab0ff" font-size="16" text-anchor="middle">x (one vector per token)</text>
+      <text x="120" y="14" fill="#5ab0ff" font-size="16" text-anchor="middle">to the next block</text>
+      <text x="20" y="260" fill="#5ab0ff" font-size="15" transform="rotate(-90 20 260)" text-anchor="middle">residual stream</text>
+      <!-- attention branch -->
+      <path d="M120,440 H230 V420" fill="none" stroke="#9aa1ae" stroke-width="2" marker-end="url(#bk-a)"/>
+      <rect x="180" y="385" width="100" height="34" rx="6" fill="#272b34" stroke="#9aa1ae"/><text x="230" y="407" fill="#e7e9ee" font-size="15" text-anchor="middle">LayerNorm</text>
+      <line x1="230" y1="385" x2="230" y2="366" stroke="#9aa1ae" stroke-width="2" marker-end="url(#bk-a)"/>
+      <rect x="160" y="320" width="140" height="44" rx="8" fill="#272b34" stroke="#f2b134" stroke-width="2.5"/><text x="230" y="338" fill="#f2b134" font-size="15" text-anchor="middle">multi-head</text><text x="230" y="356" fill="#f2b134" font-size="15" text-anchor="middle">self-attention</text>
+      <path d="M230,320 V300 H132" fill="none" stroke="#9aa1ae" stroke-width="2" marker-end="url(#bk-a)"/>
+      <circle cx="120" cy="300" r="12" fill="#15171c" stroke="#5ab0ff" stroke-width="2"/><text x="120" y="306" fill="#5ab0ff" font-size="18" text-anchor="middle">+</text>
+      <text x="320" y="345" fill="#9aa1ae" font-size="14">mixes tokens</text>
+      <!-- MLP branch -->
+      <path d="M120,240 H230 V220" fill="none" stroke="#9aa1ae" stroke-width="2" marker-end="url(#bk-a)"/>
+      <rect x="180" y="185" width="100" height="34" rx="6" fill="#272b34" stroke="#9aa1ae"/><text x="230" y="207" fill="#e7e9ee" font-size="15" text-anchor="middle">LayerNorm</text>
+      <line x1="230" y1="185" x2="230" y2="166" stroke="#9aa1ae" stroke-width="2" marker-end="url(#bk-a)"/>
+      <rect x="160" y="120" width="140" height="44" rx="8" fill="#272b34" stroke="#5fd38d" stroke-width="2.5"/><text x="230" y="138" fill="#5fd38d" font-size="15" text-anchor="middle">MLP</text><text x="230" y="156" fill="#5fd38d" font-size="13" text-anchor="middle">d → 4d → d</text>
+      <path d="M230,120 V100 H132" fill="none" stroke="#9aa1ae" stroke-width="2" marker-end="url(#bk-a)"/>
+      <circle cx="120" cy="100" r="12" fill="#15171c" stroke="#5ab0ff" stroke-width="2"/><text x="120" y="106" fill="#5ab0ff" font-size="18" text-anchor="middle">+</text>
+      <text x="320" y="145" fill="#9aa1ae" font-size="14">each token</text><text x="320" y="163" fill="#9aa1ae" font-size="14">separately</text>
+    </svg>
+    <div style="font-size:0.8em">
+      $$\begin{aligned} X &\leftarrow X + \mathrm{MHA}(\mathrm{LN}(X)) \\ X &\leftarrow X + \mathrm{MLP}(\mathrm{LN}(X)) \end{aligned}$$
+      <ul>
+        <li><b>attention</b> moves information <b>between</b> positions; the <b>MLP</b> processes each position on its own (most of the parameters)</li>
+        <li><b>residual connections</b>: each block adds a correction to the stream; gradients flow straight down (ResNet; the LSTM’s additive cell, lecture 8)</li>
+        <li><b>LayerNorm</b>: normalizes each token’s vector over its $d$ features (BatchNorm: each feature over the batch); no batch statistics, so it behaves the same in training and when generating one sequence</li>
+        <li>“pre-norm” (LN inside the branch): stable for deep stacks; the original paper normalized after the addition</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>The whole model: a decoder-only transformer (GPT)</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1em">
+    <svg viewBox="0 0 470 470" style="width:100%; height:auto; max-height:560px; font-family:Inter, Arial, sans-serif">
+      <defs><marker id="gpt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa1ae"/></marker></defs>
+      <text x="235" y="458" fill="#e7e9ee" font-size="16" text-anchor="middle" font-family="var(--mono), monospace">H  o  l  m  e  s</text>
+      <line x1="235" y1="440" x2="235" y2="420" stroke="#9aa1ae" stroke-width="2" marker-end="url(#gpt-a)"/>
+      <rect x="95" y="380" width="280" height="38" rx="7" fill="#272b34" stroke="#9aa1ae"/><text x="235" y="404" fill="#e7e9ee" font-size="15" text-anchor="middle">token embedding + position embedding</text>
+      <line x1="235" y1="380" x2="235" y2="358" stroke="#9aa1ae" stroke-width="2" marker-end="url(#gpt-a)"/>
+      <rect x="95" y="200" width="280" height="156" rx="10" fill="none" stroke="#b28dff" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="390" y="284" fill="#b28dff" font-size="18">× N</text>
+      <rect x="125" y="300" width="220" height="38" rx="7" fill="#272b34" stroke="#f2b134"/><text x="235" y="324" fill="#f2b134" font-size="15" text-anchor="middle">x + attention(LN(x)), causal</text>
+      <line x1="235" y1="300" x2="235" y2="278" stroke="#9aa1ae" stroke-width="2" marker-end="url(#gpt-a)"/>
+      <rect x="125" y="238" width="220" height="38" rx="7" fill="#272b34" stroke="#5fd38d"/><text x="235" y="262" fill="#5fd38d" font-size="15" text-anchor="middle">x + MLP(LN(x))</text>
+      <line x1="235" y1="200" x2="235" y2="178" stroke="#9aa1ae" stroke-width="2" marker-end="url(#gpt-a)"/>
+      <rect x="95" y="140" width="280" height="36" rx="7" fill="#272b34" stroke="#9aa1ae"/><text x="235" y="163" fill="#e7e9ee" font-size="15" text-anchor="middle">LayerNorm, unembedding (d × vocabulary)</text>
+      <line x1="235" y1="140" x2="235" y2="118" stroke="#9aa1ae" stroke-width="2" marker-end="url(#gpt-a)"/>
+      <rect x="95" y="80" width="280" height="36" rx="7" fill="#272b34" stroke="#9aa1ae"/><text x="235" y="103" fill="#e7e9ee" font-size="15" text-anchor="middle">softmax at every position</text>
+      <line x1="235" y1="80" x2="235" y2="58" stroke="#9aa1ae" stroke-width="2" marker-end="url(#gpt-a)"/>
+      <text x="235" y="44" fill="#5fd38d" font-size="16" text-anchor="middle" font-family="var(--mono), monospace">o  l  m  e  s  ␣</text>
+      <text x="235" y="20" fill="#9aa1ae" font-size="14" text-anchor="middle">targets: the input shifted by one</text>
+    </svg>
+    <div>
+      <table class="tbl" style="font-size:0.72em">
+        <tr><th>our model (N = 3, d = 96, 4 heads)</th><th class="num">parameters</th></tr>
+        <tr><td>token embedding (88 × 96)</td><td class="num">8,448</td></tr>
+        <tr><td>position embedding (128 × 96)</td><td class="num">12,288</td></tr>
+        <tr><td>attention: $W_Q, W_K, W_V, W_O$ (3 blocks)</td><td class="num">111,744</td></tr>
+        <tr><td>MLP 96 → 384 → 96 (3 blocks)</td><td class="num">222,624</td></tr>
+        <tr><td>LayerNorm</td><td class="num">1,344</td></tr>
+        <tr><td>unembedding (96 × 88)</td><td class="num">8,536</td></tr>
+        <tr><td><b>total</b></td><td class="num"><b>364,984</b></td></tr>
+      </table>
+      <p class="small" style="margin-top:0.5em">GPT-2 (2019): the same design, N = 12–48, d = 768–1,600, 124M–1.5B parameters. GPT-3 (2020): N = 96, d = 12,288, 175B.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Our transformer on the Sherlock Holmes book</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/charts.json","x":"curves.step","xlabel":"training step (64 chunks of 128 characters)","ylabel":"validation bits per character","ymin":1.4,"ymax":3.4,"width":660,"height":400,"endLabels":false,"series":[{"key":"curves.lstm","label":"LSTM (lecture 8)","color":"#5fd38d"},{"key":"curves.transformer","label":"transformer","color":"#f2b134"}]}'></div>
+    <div>
+      <table class="tbl" style="font-size:0.72em">
+        <tr><th>model</th><th class="num">parameters</th><th class="num">bits / char</th></tr>
+        <tr><td>best n-gram (n = 5)</td><td class="num">counts</td><td class="num">2.37</td></tr>
+        <tr><td>MLP, window 8</td><td class="num">146k</td><td class="num">2.21</td></tr>
+        <tr><td>RNN</td><td class="num">111k</td><td class="num">2.07</td></tr>
+        <tr><td>LSTM</td><td class="num">358k</td><td class="num">1.98</td></tr>
+        <tr><td><b>transformer</b></td><td class="num">365k</td><td class="num"><b>1.92</b></td></tr>
+      </table>
+      <p class="small" style="margin-top:0.4em">Same data, steps and batch as the LSTM; the transformer sees at most 128 characters back (64 on average in validation), the LSTM carries its state through the whole text. Without dropout the transformer overfit this small book after about 2,000 steps (best 2.04, then rising); with dropout 0.1: 1.92.</p>
+    </div>
+  </div>
+  <p class="credit">experiments/char_transformer.py; lecture 8 numbers from experiments/char_lm.py. Validation: the last 10% of the book.</p>
+</section>
+
+<section>
+  <h2>Bigger models need more data</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/scaling.json","x":"chart.params_m","xlog":true,"xticks":[0.36,0.83,1.84,4.82],"xlabel":"parameters (millions, log scale)","ylabel":"validation bits per character","ymin":1.5,"ymax":2.1,"width":660,"height":420,"endLabels":false,"series":[{"key":"chart.book_val","label":"one book (0.5M chars)","color":"#ff6b6b"},{"key":"chart.doyle_val","label":"all of Doyle (7.1M chars)","color":"#5fd38d"}]}'></div>
+    <div style="font-size:0.78em">
+      <p>Our transformer at 4 sizes, the same training budget; validation is always the same text (the end of our book).</p>
+      <ul>
+        <li><b>one book</b>: beyond 0.8M parameters a bigger model does not help; the largest memorizes the book (training loss 1.10, validation 2.00)</li>
+        <li><b>14× more text</b>: every step up in size helps, 1.85 → 1.62 bits</li>
+        <li>the smallest model on more data beats every model on one book</li>
+      </ul>
+      <p>Bigger models can do better, <b>if</b> the data grows with them. How much data for how many parameters: <b>scaling laws</b>, next lecture.</p>
+    </div>
+  </div>
+  <p class="credit">experiments/scaling_data.py: The Adventures of Sherlock Holmes plus 16 more books by Arthur Conan Doyle (Project Gutenberg, public domain); 4000 steps of 64 × 128 characters per run.</p>
+</section>
+
+<section>
+  <h2>Generating with a transformer: the whole text, every step</h2>
+  <div data-widget="gengrow" data-config='{"prompt":"Holmes","steps":8,"seed":3}'></div>
+  <ul style="font-size:0.76em; margin-top:0.1em">
+    <li>the same loop as on the recap slide, but the transformer keeps no state between steps: each step runs the model on the <b>whole</b> text so far</li>
+    <li>with the causal mask, earlier positions never see later ones: their keys and values come out <b>exactly the same</b> every step (red)</li>
+    <li>$n$ new tokens cost $\approx n^2/2$ position computations, though only $n$ are new</li>
+  </ul>
+  <div class="fwd10">Keep the keys and values of earlier positions and compute only the new one: the KV cache. A transformer then generates like an RNN whose state grows by one row per token.</div>
+</section>
+
+<!-- ============================================================ -->
+<section class="section-slide">
+  <div class="num">Part 5</div>
+  <h1>What the heads learn</h1>
+</section>
+
+<section>
+  <h2>Where our model looks</h2>
+  <div data-widget="attnlive" data-config='{"text":"It is a capital mistake to theorise before one has\ndata. Insensibly one begins to twist facts to suit theories","layer":0,"head":2,"pos":109}'></div>
+  <p class="cap">Our transformer, live. Hover a character (the query, blue frame): the characters it attends to are tinted by the weight. Switch layers and heads; edit the text.</p>
+</section>
+
+<section>
+  <h2>More context, better predictions</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/charts.json","x":"position.pos","xlabel":"position in the window (characters of context + 1)","ylabel":"validation bits per character","ymin":1.0,"ymax":4.5,"width":660,"height":400,"endLabels":false,"series":[{"key":"position.bpc","label":"our transformer","color":"#f2b134"}]}'></div>
+    <div style="font-size:0.8em">
+      <ul>
+        <li>loss of our model at each position of a 128-character window</li>
+        <li>the first character has no context: 3.5 bits; after a few characters the word is clear; later positions keep improving slowly: about 1.75 bits at the end</li>
+        <li>nothing is trained at test time: the model uses the earlier text to predict better</li>
+        <li>large models: loss keeps falling over tens of thousands of tokens (a name or a style from the start of a long document)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Induction heads: [A][B] … [A] → [B]</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/charts.json","x":"repeat.pos","xlabel":"position (1–30 random symbols, 31–60 the same symbols again)","ylabel":"loss (bits)","ymin":0,"ymax":7,"width":660,"height":400,"vline":{"x":31,"label":"repeat starts"},"endLabels":false,"series":[{"key":"repeat.uniform","label":"guessing (52 symbols)","color":"#9aa1ae","dash":true},{"key":"repeat.one","label":"1 layer","color":"#ff6b6b"},{"key":"repeat.two","label":"2 layers","color":"#5ab0ff"}]}'></div>
+    <div style="font-size:0.78em">
+      <p>A toy: random symbols, and somewhere in the sequence a stretch of 10–30 symbols written twice. Only the second copy can be predicted, by <b>copying</b>: find where the current symbol occurred before, predict the symbol that followed it.</p>
+      <ul>
+        <li>attention-only transformers (no MLPs), trained on such sequences: with 2 layers the second copy costs 1.0 bit per symbol (guessing: $\log_2 52 = 5.7$); with 1 layer 5.2</li>
+        <li>the repeat starts at a different place every time, so “look back a fixed distance” does not work: the model must match <b>content</b></li>
+        <li>our book model did not learn this in 16M characters of training; in large language models induction heads form early in training (Olsson et al., 2022)</li>
+      </ul>
+    </div>
+  </div>
+  <p class="credit">experiments/induction_heads.py, 6,000 training steps; test: 500 sequences with the repeat at positions 1–30 and 31–60. After Olsson et al. (2022), “In-context learning and induction heads”.</p>
+</section>
+
+<section>
+  <h2>Two heads working together</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1em">
+    <div>
+      <div data-widget="attnmap" data-config='{"src":"../../assets/lecture09/data/induction.json","path":"two.example.maps.0.2","rows":"two.example.text","cols":"two.example.text","crop":[30,42,26,44],"cell":19,"rowTitle":"query","colTitle":"layer 1, head 3"}'></div>
+    </div>
+    <div>
+      <div data-widget="attnmap" data-config='{"src":"../../assets/lecture09/data/induction.json","path":"two.example.maps.1.3","rows":"two.example.text","cols":"two.example.text","crop":[30,42,0,18],"cell":19,"rowTitle":"query","colTitle":"layer 2, head 4"}'></div>
+    </div>
+  </div>
+  <ul style="font-size:0.76em">
+    <li>layer 1, <b>previous-token</b> head: each position takes in which symbol preceded it</li>
+    <li>layer 2, <b>induction</b> head: query = the current symbol A; it matches the key “my previous symbol was A”, the position right <b>after</b> the earlier A, and copies its symbol B</li>
+    <li>two layers needed: in one layer a key holds only its own symbol (the 1-layer model fails)</li>
+  </ul>
+  <p class="credit">Our 2-layer model on one test sequence, rows 31–42 (second copy), columns cropped. Averages over 100 sequences: layer 1 head 3 puts 93% on the previous symbol; layer 2 heads 1, 3 and 4 put 79%, 75% and 80% on the symbol after the earlier occurrence (the 1-layer model: at most 5%).</p>
+</section>
+
+<section>
+  <h2>A sudden change during training</h2>
+  <div class="cols" style="grid-template-columns: 1.15fr 1fr; gap:1em">
+    <div data-widget="linechart" data-config='{"src":"../../assets/lecture09/data/charts.json","x":"phase.step","xlabel":"training step","ylabel":"loss on the second copy (bits)","ymin":0,"ymax":7,"width":660,"height":400,"series":[{"key":"phase.one_second","label":"1 layer","color":"#ff6b6b"},{"key":"phase.two_second","label":"2 layers","color":"#5ab0ff"}]}'></div>
+    <div style="font-size:0.8em">
+      <ul>
+        <li>for 2,000 steps the 2-layer model gains almost nothing on the second copy (5.2 bits); within the next 500 steps the loss falls to 2.2 bits, then slowly to 1.0; the 1-layer model stays at 5.2</li>
+        <li>Olsson et al. (2022) saw the same jump in language models: the moment induction heads form, in-context learning improves</li>
+        <li>a capability can appear abruptly while training runs smoothly</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Learning from the prompt</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em">
+    <div>
+      <p class="small">Few-shot prompt (GPT-3, Brown et al., 2020):</p>
+      <pre class="code">Translate English to Polish.
+sea otter =&gt; wydra morska
+cheese =&gt; ser
+plush giraffe =&gt; pluszowa żyrafa
+detective =&gt;</pre>
+      <p class="small">no weights change: the examples are only <b>context</b>; the model continues the pattern, induction-style, but on meanings instead of letters</p>
+    </div>
+    <div style="font-size:0.82em">
+      <ul>
+        <li><b>in-context learning</b>: a new task from a few examples in the prompt</li>
+        <li>appears with scale: GPT-3 (175B) much better than smaller models of the same family</li>
+        <li>the prompt can also show <b>how to work</b>: examples with the steps written out make the model write steps too</li>
+      </ul>
+      <div class="fwd">“Let’s think step by step” (chain-of-thought prompting, 2022): more tokens before the answer = more computation on a hard question. Reasoning models are trained to do it.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Attention vs recurrence</h2>
+  <table class="tbl" style="font-size:0.78em; margin-top:0.4em">
+    <tr><th></th><th>RNN / LSTM</th><th>self-attention</th></tr>
+    <tr><td>memory of the past</td><td>one vector of fixed size</td><td>all earlier states (keys and values)</td></tr>
+    <tr><td>path between two tokens</td><td>up to $n$ steps</td><td>1 step</td></tr>
+    <tr><td>training on a text of length $n$</td><td>$n$ steps, one after another</td><td>all positions at once (causal mask)</td></tr>
+    <tr><td>cost of a layer</td><td>$\propto n$</td><td>$\propto n^2$</td></tr>
+    <tr><td>generating one token</td><td>constant</td><td>grows with the text (lecture 10)</td></tr>
+    <tr><td>word order</td><td>built in</td><td>added: position embeddings</td></tr>
+  </table>
+  <p style="font-size:0.78em; margin-top:0.5em">Linear recurrences / state-space models (lecture 8) try to get both: parallel training and a constant-size state. Hybrids mix the two layer types.</p>
+</section>
+
+<section>
+  <h2>Summary</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; font-size:0.84em">
+    <div>
+      <h3>attention</h3>
+      <ul>
+        <li>a soft lookup: scores $\mathbf{q}^\top\mathbf{k}_i / \sqrt{d}$, softmax, weighted average of the values</li>
+        <li>removes the one-vector bottleneck (reversal: measured)</li>
+      </ul>
+      <h3>positions</h3>
+      <ul>
+        <li>self-attention sees a set; add learned or sinusoidal position vectors, or rotate $\mathbf{q}, \mathbf{k}$ (RoPE)</li>
+      </ul>
+    </div>
+    <div>
+      <h3>the transformer</h3>
+      <ul>
+        <li>$\mathrm{softmax}(QK^\top/\sqrt{d})V$, causal mask, multi-head</li>
+        <li>block: $X + \mathrm{MHA}(\mathrm{LN}(X))$, then $X + \mathrm{MLP}(\mathrm{LN}(X))$</li>
+        <li>trains on all positions at once; generates one token per pass, re-reading the text</li>
+      </ul>
+      <h3>what it learns</h3>
+      <ul>
+        <li>heads with roles; induction heads copy patterns from the context: in-context learning</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Next</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap:1.2em; margin-top:0.6em">
+    <div class="box"><h3>Lecture 10 (Wed, Dec 9)</h3><p>Transformers in practice and at scale: the KV cache, compute per token, scaling laws, mixture of experts, vision transformers.</p></div>
+    <div class="box"><h3>Homework 2</h3><p>Transformers &amp; NLP, due Dec 18.</p></div>
+  </div>
+</section>
+
+<section id="feedback" class="title-slide">
+  <h1>Feedback</h1>
+  <div style="display:flex; align-items:center; gap:1.5em; margin-top:0.5em">
+    <img src="../../assets/feedback-qr.svg" alt="QR code linking to tinyurl.com/mimuw-dnn-feedback" style="width:340px; height:340px; box-sizing:content-box; padding:18px; background:#fff; border-radius:8px; margin:0">
+    <div>
+      <p>Please spend a minute: your feedback helps me improve the next lecture.</p>
+      <p style="font-family:var(--mono); font-size:1.1em"><a href="https://tinyurl.com/mimuw-dnn-feedback">tinyurl.com/mimuw-dnn-feedback</a></p>
+      <p class="small">Anonymous, no login, three questions.</p>
+    </div>
+  </div>
+</section>
+
+</div></div>
+<script type="module" src="../../shared/deck.js"></script>
+</body>
+</html>
